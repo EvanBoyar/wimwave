@@ -31,6 +31,15 @@ that one of those copies lands where the radio is tuned.
 That takes an exact line rate, which varies between phones. The app can measure it by playing a test pattern through the
 radio and listening with the phone's mic.
 
+## Text and pictures
+
+- **Text** goes out as [RTTY](https://en.wikipedia.org/wiki/Radioteletype), 45.45 baud with 170 Hz shift. Play the radio's
+  sound into a decoder such as [fldigi](http://www.w1hkj.com/). Mark is the lower tone, 2125 Hz, so some decoders need
+  their reverse setting on.
+- **Pictures** go out as Robot 36 [slow-scan television](https://en.wikipedia.org/wiki/Slow-scan_television) in 37 seconds.
+  The free [Robot36](https://f-droid.org/packages/xdsopl.robot36/) app on another phone can decode them from the radio's
+  speaker. They come out cleanest in USB or LSB. Over AM, the screen's pause between frames leaves a few specks.
+
 ## WSPR (experimental)
 
 Turn it on in Settings, under Experimental. It sends your callsign and grid square as a two-minute

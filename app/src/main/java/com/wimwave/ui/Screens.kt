@@ -7,12 +7,17 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,6 +28,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -41,6 +48,7 @@ import com.wimwave.dsp.Band
 import com.wimwave.dsp.Bands
 import com.wimwave.dsp.Mode
 import com.wimwave.dsp.Planner
+import com.wimwave.dsp.Rtty
 import com.wimwave.khz
 import kotlin.math.roundToInt
 
@@ -101,8 +109,6 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         }
         Dial(rig, { bands = true }, { typing = true })
         val scroll = rememberScrollState()
-        // WSPR is last in the list, so bring what it needs filled in up from below the fold.
-        LaunchedEffect(rig.program) { if (rig.program == Program.WSPR) { kotlinx.coroutines.delay(350); scroll.animateScrollTo(scroll.maxValue) } }
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(20.dp))
             val modes = rig.modes(rig.band.value)
@@ -139,18 +145,24 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
 private fun icon(p: Program) = when (p) {
     Program.TONE -> R.drawable.ic_tone; Program.MIC -> R.drawable.ic_mic; Program.FILE -> R.drawable.ic_file
     Program.MESSAGE -> R.drawable.ic_message; Program.KEY -> R.drawable.ic_key; Program.WSPR -> R.drawable.ic_wspr
+    Program.TEXT -> R.drawable.ic_text; Program.PICTURE -> R.drawable.ic_picture
 }
 
 private fun nameOf(ctx: Context, uri: Uri): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 }.getOrNull() ?: "Audio file"
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ProgramRow(rig: Rig, p: Program) {
     val f = LocalFinish.current
     val on = rig.program == p
-    Column {
-        Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) { rig.choose(p) }.heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Opening a row can push what it needs below the fold, so bring it into view.
+    val whole = remember { BringIntoViewRequester() }
+    var tapped by remember { mutableStateOf(false) }
+    LaunchedEffect(on) { if (on && tapped) { kotlinx.coroutines.delay(350); whole.bringIntoView() }; tapped = false }
+    Column(Modifier.bringIntoViewRequester(whole)) {
+        Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) { tapped = true; rig.choose(p) }.heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(icon(p), null, if (on) f.ink else f.quiet, 26.dp)
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
@@ -194,6 +206,34 @@ private fun ProgramOptions(rig: Rig, p: Program) {
                 Text("Repeat until stopped", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
                 Toggle(rig.repeat)
             }
+        }
+        Program.TEXT -> Column {
+            OutlinedTextField(rig.text.value, { rig.text.value = it.take(600) }, Modifier.fillMaxWidth(), maxLines = 5, textStyle = fieldText, colors = textFieldColors(), label = { Text("Text to send") },
+                trailingIcon = if (rig.text.changed) ({ IconTap(R.drawable.ic_reset, "Reset Text to send", f.blue) { rig.text.reset() } }) else null,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+            Spacer(Modifier.height(8.dp))
+            val seconds = remember(rig.text.value) { Rtty.tones(rig.text.value).seconds.roundToInt() }
+            Text("Takes ${if (seconds < 100) "$seconds seconds" else "${(seconds / 60.0).roundToInt()} minutes"} and prints in capitals. Play the radio into an RTTY decoder such as fldigi. If it prints nonsense, turn on the decoder's reverse setting.", style = Type.small, color = f.quiet)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Repeat until stopped", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
+                Toggle(rig.repeat)
+            }
+        }
+        Program.PICTURE -> Column {
+            val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) rig.loadPicture(uri) }
+            val open = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            rig.pictureProblem?.let { Text(it, style = Type.small, color = f.red) }
+            val shown = rig.picture
+            if (shown == null) QuietButton(if (rig.pictureLoading) "Opening" else "Choose picture", Modifier.offset(x = (-12).dp), onClick = open)
+            else {
+                Image(remember(shown) { shown.asImageBitmap() }, "Your picture as it will be sent", Modifier.fillMaxWidth().aspectRatio(4f / 3).clip(RoundedCornerShape(8.dp)))
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show the whole picture", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
+                    Toggle(rig.wholePicture, rig::showWhole)
+                }
+                QuietButton("Change picture", Modifier.offset(x = (-12).dp), onClick = open)
+            }
+            Text("Takes 37 seconds. Play the radio to the Robot36 app on another phone.", style = Type.small, color = f.quiet)
         }
         Program.WSPR -> Column {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

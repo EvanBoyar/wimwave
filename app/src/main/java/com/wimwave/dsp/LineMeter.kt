@@ -33,7 +33,7 @@ class LinePattern(private val height: Int, refresh: Double) : FrameSource {
         val start = when (frame++ / BLOCK % 3) { 0 -> 0; 1 -> half; else -> height }
         for (y in 0 until height) {
             val b = if (y - start in 0 until half) burst[y - start] else 0f
-            val v = (if (y % 2 == 0) 1 else -1) * Modulator.AM_CARRIER * (1 + Modulator.AM_DEPTH * b)
+            val v = (if (y % 2 == 0) 1 else -1) * Modulator.BEACON * (1 + Modulator.AM_DEPTH * b)
             out[y] = (127.5f + 127.5f * v).roundToInt().coerceIn(0, 255).toByte()
         }
     }

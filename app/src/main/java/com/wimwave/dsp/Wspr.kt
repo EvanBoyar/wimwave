@@ -58,19 +58,19 @@ object Wspr {
 }
 
 /** Plays one WSPR message: silence for [waitSeconds], then the tones. */
-class WsprPlayer(private val tones: IntArray, private val rate: Int, waitSeconds: Double) {
+class WsprPlayer(private val tones: IntArray, private val rate: Int, waitSeconds: Double) : TonePlayer {
     private val wait = Math.round(waitSeconds * rate)
     private val total = wait + Math.round(Wspr.SYMBOLS * Wspr.SYMBOL_SECONDS * rate)
     @Volatile private var n = 0L
     private var phase = 0.0
 
-    val finished get() = n >= total
+    override val finished get() = n >= total
     /** Seconds until the tones start, or zero once they have. */
-    val untilStart: Double get() = ((wait - n).coerceAtLeast(0)).toDouble() / rate
+    override val untilStart: Double get() = ((wait - n).coerceAtLeast(0)).toDouble() / rate
     /** Seconds of tones left. */
-    val left: Double get() = (total - n).coerceAtLeast(0).toDouble() / rate - untilStart
+    override val left: Double get() = (total - n).coerceAtLeast(0).toDouble() / rate - untilStart
 
-    fun next(): Float {
+    override fun next(): Float {
         val at = n++ - wait
         if (at < 0) return 0f
         val k = (at / (Wspr.SYMBOL_SECONDS * rate)).toInt()

@@ -99,6 +99,26 @@ class AppTest {
         ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertFalse(Mode.FM in rig.modes(rig.band.value))
     }
 
+    @Test fun textAndPictures() {
+        tap("Get started"); tap("Open the dial"); tap("Text"); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
+        assertEquals(Program.TEXT, rig.program); assertEquals(Mode.AM, rig.mode.value); assertNull(rig.blocked); rule.onNodeWithText("Text to send").assertIsDisplayed(); shot("light-f-text")
+        ui { rig.text.value = "\u263A" }; assertNotNull(rig.blocked); ui { rig.text.reset() }
+        fun band(n: String) = ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == n }) }
+        band("20 m"); assertEquals(Mode.LSB, rig.mode.value); assertEquals("14088", rig.dialText()); assertEquals(Program.TEXT, rig.program)
+        band("AM broadcast"); ui { rig.pickMode(Mode.FM) }; assertEquals(Program.TEXT, rig.program); ui { rig.pickMode(Mode.CW) }; assertTrue(rig.program.cw); ui { rig.pickMode(Mode.AM) }
+        rule.onNodeWithText("Picture").performScrollTo(); tap("Picture"); assertEquals("Choose a picture first", rig.blocked)
+        // A tall picture: filled, then with bars.
+        val f = java.io.File(rule.activity.cacheDir, "p.png"); val b = android.graphics.Bitmap.createBitmap(900, 1600, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(b).apply { val p = android.graphics.Paint(1); p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 1600f, intArrayOf(0xFF27448A.toInt(), 0xFFE58A5C.toInt(), 0xFF2B5D3A.toInt()), null, android.graphics.Shader.TileMode.CLAMP); drawPaint(p)
+            p.shader = null; p.color = 0xFFFFE9A8.toInt(); drawCircle(560f, 760f, 130f, p); p.color = 0xFF173B2A.toInt(); drawRect(0f, 980f, 900f, 1600f, p) }
+        val whole = com.wimwave.audio.PictureLoader.fit(b, true); val full = com.wimwave.audio.PictureLoader.fit(b, false)
+        assertEquals(0xFF000000.toInt(), whole.getPixel(5, 120)); assertNotEquals(0xFF000000.toInt(), full.getPixel(5, 120)); assertEquals(320, full.width); assertEquals(240, full.height)
+        f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        ui { rig.loadPicture(android.net.Uri.fromFile(f)) }; rule.waitUntil(8000) { !rig.pictureLoading }
+        println("PICTURE ${rig.pictureProblem} ${rig.picture}")
+        if (rig.picture != null) { assertNull(rig.blocked); rule.onNodeWithText("Picture").performScrollTo(); rule.onNodeWithText("Change picture").performScrollTo(); shot("light-f-picture") }
+    }
+
     @Test fun wspr() {
         tap("Get started"); tap("Open the dial"); assertFalse(Program.WSPR in rig.programs)
         rule.onNodeWithContentDescription("Settings").performClick(); ui { rig.useWspr(true) }
@@ -125,7 +145,7 @@ class AppTest {
         rule.onNodeWithContentDescription("Reset Morse speed").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(18, rig.wpm.value); assertEquals(3, rig.micGain.value)
         rule.onNodeWithContentDescription("Reset Morse speed").assertDoesNotExist()
-        for (n in listOf("Microphone boost", "Morse message", "Repeat Morse message", "Stop automatically")) rule.onNodeWithContentDescription("Reset $n").performScrollTo().performClick()
+        for (n in listOf("Microphone boost", "Morse message", "Repeat messages", "Stop automatically")) rule.onNodeWithContentDescription("Reset $n").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(listOf(rig.micGain, rig.message, rig.repeat, rig.autoStop).none { it.changed }); assertEquals(2468, rig.lines.value)
         rule.onNodeWithContentDescription("Reset Line rate").performScrollTo().performClick(); rule.waitForIdle()
@@ -171,6 +191,7 @@ class RailTest {
     @Test fun send() = rail("send", Job.SEND)
     @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
     @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.useWspr(true); r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
+    @Test fun pictureSending() = rail("picture", Job.SEND) { r, st -> r.choose(Program.PICTURE); st.left = 28 }
     @Test fun hidden() = rail("hidden", Job.SEND) { _, s -> s.controls = false }
     @Test fun keysStayPut() {
         rail("40m", Job.SEND) { r, _ -> r.enter(7195.0); r.pickMode(Mode.LSB) }

@@ -6,7 +6,8 @@ import kotlin.math.sqrt
  * Turns programme audio (or a keying envelope) at [baseRate] into line levels at the line rate.
  *
  * FM holds full strength and swings the carrier instead, with the treble lift that FM receivers take back out.
- * AM uses the beacon's own carrier level and modulation depth, so a transmission is as strong as the beacon.
+ * AM sits 1.5 dB under the beacon. That leaves room to double the lines on either side of the dark gap between frames,
+ * which a radio's own filter then spreads over the gap, so there is less of a 120 Hz buzz.
  */
 class Modulator(first: Plan, micGainDb: Double = 24.0) {
     /** Where to send. Can move while on air, as long as the mode and line rate stay the same. */
@@ -36,6 +37,14 @@ class Modulator(first: Plan, micGainDb: Double = 24.0) {
     /** Below n * line rate the spectrum is reversed, so the sideband is flipped to compensate. */
     private var conj = flips(first)
     private fun flips(p: Plan) = (p.mode == Mode.LSB) != (p.side < 0)
+
+    private var line = 0
+    private var lines = Int.MAX_VALUE
+    private var lit = Int.MAX_VALUE
+
+    /** Says where the next block falls in the picture: its first line, the lines in a frame, and how many of them light up. */
+    fun at(line: Int, lines: Int, lit: Int) { this.line = line; this.lines = lines; this.lit = lit }
+    private fun besideGap(y: Int) = ((lines - lit) / 2).let { y < it || y >= lit - it && y < lit }
 
     /** [x] is audio for voice modes and the shaped key (0..1) for CW. Writes [factor] samples. */
     fun push(x: Float, out: FloatArray) {
@@ -72,14 +81,17 @@ class Modulator(first: Plan, micGainDb: Double = 24.0) {
             }
         }
         interp.push(re, im, upRe, upIm)
+        val am = now.mode == Mode.AM
         for (k in 0 until factor) {
             osc.next()
-            out[k] = (upRe[k] * osc.c - upIm[k] * osc.s).coerceIn(-1f, 1f)
+            val level = if (am && besideGap((line + k) % lines)) (2 * upRe[k]).coerceAtMost(1f) else upRe[k]
+            out[k] = (level * osc.c - upIm[k] * osc.s).coerceIn(-1f, 1f)
         }
     }
 
     companion object {
-        const val AM_CARRIER = 0.5f
+        const val AM_CARRIER = 0.42f
+        const val BEACON = 0.5f
         const val AM_DEPTH = 0.95f
         /** How much of the full swing a loud 1 kHz tone uses. */
         const val FM_LEVEL = 0.7f

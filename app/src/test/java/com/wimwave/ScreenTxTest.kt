@@ -135,7 +135,7 @@ class ScreenTxTest {
             for (i in e.indices) e[i] = e[i] / mean - 1
             val z = DoubleArray(e.size); val t = power(e, z, 1000.0)
             println("SEND ON BEACON %.0f kHz: carrier %+.2f dB vs beacon, depth %.0f%%, distortion %.1f dB".format(f / 1e3, 20 * log10(mean / b), 200 * 10.0.pow(t / 20), power(e, z, 2000.0) - t))
-            assertEquals(0.0, 20 * log10(mean / b), 0.5); assertTrue(t > -9); assertTrue(power(e, z, 2000.0) - t < -30)
+            assertEquals(-1.5, 20 * log10(mean / b), 0.5); assertTrue(t > -9); assertTrue(power(e, z, 2000.0) - t < -30)
         }
         val sh = KeyShaper(rate / 6)
         val (re, im) = air(send(Mode.CW, 0.0, 1.0) { i, r -> sh.next(i < r / 2) }, 1029e3, 400.0)

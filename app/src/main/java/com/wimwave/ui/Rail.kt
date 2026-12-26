@@ -125,6 +125,7 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
 
 private fun short(p: Program) = when (p) {
     Program.TONE -> "tone"; Program.MIC -> "voice"; Program.FILE -> "file"; Program.MESSAGE -> "message"; Program.KEY -> "Morse"; Program.WSPR -> "WSPR"
+    Program.TEXT -> "text"; Program.PICTURE -> "picture"
 }
 
 @Composable

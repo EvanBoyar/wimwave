@@ -6,6 +6,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.wimwave.dsp.KeyShaper
 import com.wimwave.dsp.MorsePlayer
+import com.wimwave.dsp.TonePlayer
 import com.wimwave.dsp.Wspr
 import com.wimwave.dsp.WsprPlayer
 import kotlin.math.PI
@@ -27,12 +28,12 @@ class SampleFeed(private val src: Source?, private val rate: Int, private val cl
     private var thread: Thread? = null
 
     /** Goes back to the start of a message or file. */
-    fun rewind() { morse = player(); pos = 0; whisper = null }
+    fun rewind() { morse = player(); pos = 0; tones = null }
 
-    /** The WSPR message under way. Made when the first sample is wanted, since that is when the wait begins. */
-    @Volatile var whisper: WsprPlayer? = null; private set
+    /** The message or picture under way. Made when the first sample is wanted, since that is when WSPR's wait begins. */
+    @Volatile var tones: TonePlayer? = null; private set
 
-    val finished: Boolean get() = morse?.finished == true || whisper?.finished == true || (src is Source.Clip && pos >= src.samples.size)
+    val finished: Boolean get() = morse?.finished == true || tones?.finished == true || (src is Source.Clip && pos >= src.samples.size)
 
     fun next(): Float = when (src) {
         null -> 0f
@@ -41,7 +42,8 @@ class SampleFeed(private val src: Source?, private val rate: Int, private val cl
         is Source.Clip -> if (pos < src.samples.size) src.samples[pos++] else 0f
         is Source.Text -> shaper.next(morse!!.next())
         Source.HandKey -> shaper.next(keyDown)
-        is Source.Whisper -> (whisper ?: WsprPlayer(src.tones, rate, Wspr.waitMs(clock()) / 1000.0).also { whisper = it }).next()
+        is Source.Whisper -> (tones ?: WsprPlayer(src.tones, rate, Wspr.waitMs(clock()) / 1000.0).also { tones = it }).next()
+        is Source.Tones -> (tones ?: src.list.player(rate, src.repeat).also { tones = it }).next()
     }
 
     private fun mic(): Float {

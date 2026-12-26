@@ -97,7 +97,7 @@ class ScreenFrames(private val lines: Int, private val height: Int, private val 
     override fun render(out: ByteArray, next: () -> Float) {
         for (y in 0 until lines) {
             val v = if (modulator != null) {
-                if (used == have) { modulator.push(next(), buf); have = factor; used = 0 }
+                if (used == have) { modulator.at(y, lines, height); modulator.push(next(), buf); have = factor; used = 0 }
                 buf[used++]
             } else beacon()
             if (y < height) out[y] = level(v)
@@ -113,6 +113,6 @@ class ScreenFrames(private val lines: Int, private val height: Int, private val 
         val ms = (n * 1000 / baseRate % 1500).toInt()
         val beep = key.next(ms < 500 || ms in 650..799 || ms in 950..1099)
         val sign = if (n++ % 2 == 0L) 1f else -1f
-        return sign * Modulator.AM_CARRIER * (1 + Modulator.AM_DEPTH * beep * tone.c)
+        return sign * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
     }
 }

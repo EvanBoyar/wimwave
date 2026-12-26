@@ -46,7 +46,12 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Speed(rig)
             Item("Morse message", rig.message.value.ifBlank { "Empty" }, rig.message.changed, rig.message::reset)
             HorizontalDivider(color = f.line)
-            Item("Repeat Morse message", "Keep sending until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
+            Item("Repeat messages", "Keeps sending text or Morse until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
+
+            HorizontalDivider(color = f.line)
+            Item("Text", rig.text.value.ifBlank { "Empty" }, rig.text.changed, rig.text::reset)
+            HorizontalDivider(color = f.line)
+            Item("Show the whole picture", "Adds black bars where the shape doesn't fit", rig.wholePicture.changed, { rig.showWhole(false) }) { Toggle(rig.wholePicture, rig::showWhole) }
 
             Group("Transmitting")
             Item("Start with the beacon", "Find it by ear first, then switch to your sound", rig.beaconFirst.changed, rig.beaconFirst::reset) { Toggle(rig.beaconFirst) }

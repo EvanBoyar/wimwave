@@ -81,26 +81,37 @@ object Planner {
     }
 }
 
+/** Data signals that hams keep out of the voice segments, and the sideband each one is used in. */
+enum class Data(val mode: Mode, val onAmBand: Set<Mode>) {
+    WSPR(Mode.USB, setOf(Mode.AM, Mode.USB)),
+    RTTY(Mode.LSB, setOf(Mode.AM, Mode.USB, Mode.LSB, Mode.FM)),
+}
+
 data class Band(val name: String, val lo: Double, val hi: Double, val phoneLo: Double?, val phoneHi: Double?, val broadcast: Boolean = false,
     /** Where FM is allowed, if anywhere. Below 29 MHz the US rules keep ham FM too narrow for an ordinary FM receiver. */
     val fm: ClosedFloatingPointRange<Double>? = null,
     /** The usual WSPR dial setting, for a receiver in USB. */
-    val wspr: Double? = null) {
-    /** Where a mode may be used. WSPR ([data]) isn't voice, so it can go outside the voice segment. */
-    fun segment(mode: Mode, data: Boolean = false): ClosedFloatingPointRange<Double>? =
-        if (data && !broadcast) (if (mode == Mode.USB) lo..hi else null) else if (mode == Mode.FM) fm else if (mode.phone) (if (phoneLo != null && phoneHi != null) phoneLo..phoneHi else null) else lo..hi
+    val wspr: Double? = null,
+    /** A dial setting among the band's teletype signals, for a receiver in LSB. */
+    val rtty: Double? = null) {
+    /** Where to start with [data]: the usual spot, or the middle of the band where there isn't one. */
+    fun spot(data: Data): Double? = if (broadcast) null else when (data) { Data.WSPR -> wspr; Data.RTTY -> rtty } ?: (lo + hi) / 2
+
+    /** Where a mode may be used. [data] isn't voice, so on the ham bands it follows its own rules. */
+    fun segment(mode: Mode, data: Data? = null): ClosedFloatingPointRange<Double>? =
+        if (data != null && !broadcast) (if (mode == data.mode) lo..hi else null) else if (mode == Mode.FM) fm else if (mode.phone) (if (phoneLo != null && phoneHi != null) phoneLo..phoneHi else null) else lo..hi
 
     /** The usual way to use the band. */
     val usualMode: Mode get() = if (broadcast) Mode.AM else if (phoneLo == null || hi < 1000e3) Mode.CW else if (lo in 1700e3..5000e3 || lo in 7000e3..9000e3) Mode.LSB else Mode.USB
 
     /** Lowest and highest dial settings that keep the whole signal inside the band. */
-    fun range(mode: Mode, data: Boolean = false): ClosedFloatingPointRange<Double>? {
+    fun range(mode: Mode, data: Data? = null): ClosedFloatingPointRange<Double>? {
         val s = segment(mode, data) ?: return null
         val o = Bands.occupied(0.0, mode, data)
         return s.start - o.start..s.endInclusive - o.endInclusive
     }
 
-    fun fits(hz: Double, mode: Mode, data: Boolean = false): Boolean {
+    fun fits(hz: Double, mode: Mode, data: Data? = null): Boolean {
         val s = segment(mode, data) ?: return false
         val o = Bands.occupied(hz, mode, data)
         return o.start >= s.start - 1e-3 && o.endInclusive <= s.endInclusive + 1e-3
@@ -113,23 +124,23 @@ object Bands {
         Band("AM broadcast", 530e3 - 3500, 1700e3 + 3500, 530e3 - 3500, 1700e3 + 3500, broadcast = true, fm = 530e3 - 8000..1700e3 + 8000),
         Band("2200 m", 135.7e3, 137.8e3, 135.7e3, 137.8e3, wspr = 136.0e3),
         Band("630 m", 472e3, 479e3, 472e3, 479e3, wspr = 474.2e3),
-        Band("160 m", 1800e3, 2000e3, 1800e3, 2000e3, wspr = 1836.6e3),
-        Band("80 m", 3500e3, 4000e3, 3600e3, 4000e3, wspr = 3568.6e3),
+        Band("160 m", 1800e3, 2000e3, 1800e3, 2000e3, wspr = 1836.6e3, rtty = 1808e3),
+        Band("80 m", 3500e3, 4000e3, 3600e3, 4000e3, wspr = 3568.6e3, rtty = 3590e3),
         Band("60 m", 5351.5e3, 5366.5e3, 5351.5e3, 5366.5e3, wspr = 5364.7e3),
-        Band("40 m", 7000e3, 7300e3, 7125e3, 7300e3, wspr = 7038.6e3),
-        Band("30 m", 10100e3, 10150e3, null, null, wspr = 10138.7e3),
-        Band("20 m", 14000e3, 14350e3, 14150e3, 14350e3, wspr = 14095.6e3),
-        Band("17 m", 18068e3, 18168e3, 18110e3, 18168e3, wspr = 18104.6e3),
-        Band("15 m", 21000e3, 21450e3, 21200e3, 21450e3, wspr = 21094.6e3),
-        Band("12 m", 24890e3, 24990e3, 24930e3, 24990e3, wspr = 24924.6e3),
-        Band("10 m", 28000e3, 29700e3, 28300e3, 29700e3, fm = 29000e3..29700e3, wspr = 28124.6e3),
+        Band("40 m", 7000e3, 7300e3, 7125e3, 7300e3, wspr = 7038.6e3, rtty = 7085e3),
+        Band("30 m", 10100e3, 10150e3, null, null, wspr = 10138.7e3, rtty = 10138e3),
+        Band("20 m", 14000e3, 14350e3, 14150e3, 14350e3, wspr = 14095.6e3, rtty = 14088e3),
+        Band("17 m", 18068e3, 18168e3, 18110e3, 18168e3, wspr = 18104.6e3, rtty = 18105e3),
+        Band("15 m", 21000e3, 21450e3, 21200e3, 21450e3, wspr = 21094.6e3, rtty = 21088e3),
+        Band("12 m", 24890e3, 24990e3, 24930e3, 24990e3, wspr = 24924.6e3, rtty = 24925e3),
+        Band("10 m", 28000e3, 29700e3, 28300e3, 29700e3, fm = 29000e3..29700e3, wspr = 28124.6e3, rtty = 28088e3),
         Band("6 m", 50000e3, 54000e3, 50100e3, 54000e3, fm = 50100e3..54000e3, wspr = 50293.0e3),
     )
 
     /** Occupied range of a signal, used to keep the whole thing inside a segment. */
-    fun occupied(rf: Double, mode: Mode, data: Boolean = false): ClosedFloatingPointRange<Double> = when (mode) {
-        Mode.USB -> if (data) rf + 1400..rf + 1600 else rf + 200..rf + 2800
-        Mode.LSB -> rf - 2800..rf - 200
+    fun occupied(rf: Double, mode: Mode, data: Data? = null): ClosedFloatingPointRange<Double> = when (mode) {
+        Mode.USB -> if (data == Data.WSPR) rf + 1400..rf + 1600 else rf + 200..rf + 2800
+        Mode.LSB -> if (data == Data.RTTY) rf - 2400..rf - 2000 else rf - 2800..rf - 200
         Mode.AM -> rf - Planner.AM_BW..rf + Planner.AM_BW
         Mode.CW -> rf - 100..rf + 100
         Mode.FM -> rf - Planner.FM_BW..rf + Planner.FM_BW

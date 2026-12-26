@@ -47,7 +47,7 @@ class OnAirState(val job: Job) {
     var trying by mutableIntStateOf(0)
     var secondPass by mutableStateOf(false)
     var keyDown by mutableStateOf(false)
-    /** Seconds until a WSPR message starts, and seconds of it left. Null when not sending WSPR. */
+    /** Seconds until a WSPR message starts, and seconds left of whatever is being sent. Null when there is no telling. */
     var startsIn by mutableStateOf<Int?>(null)
     var left by mutableStateOf<Int?>(null)
     /** The controls cover part of the signal, so while sending they step aside until the stripes are tapped. */
@@ -116,9 +116,9 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
             rig.outcome = Outcome.Note("Stopped after $minutes minutes. You can change that in Settings.")
             finish()
         }
-        if (rig.program == Program.WSPR && !state.guided) lifecycleScope.launch {
+        if (!state.guided) lifecycleScope.launch {
             while (true) {
-                val w = feed?.whisper?.takeIf { state.sending }
+                val w = feed?.tones?.takeIf { state.sending }
                 val wait = w?.untilStart ?: 0.0
                 if (state.startsIn != null && wait == 0.0) showControls()
                 state.startsIn = if (wait > 0) kotlin.math.ceil(wait).toInt() else null

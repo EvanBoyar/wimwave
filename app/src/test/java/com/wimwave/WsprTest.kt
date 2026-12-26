@@ -26,7 +26,7 @@ class WsprTest {
         assertEquals(61_000L, Wspr.waitMs(even + 60_000)); assertEquals(4_000L, Wspr.waitMs(even - 3_000)); assertEquals(121_000L, Wspr.waitMs(even - 0))
         val rate = 12000; val feed = SampleFeed(Source.Whisper(Wspr.encode("K1ABC", "FN42")), rate) { even - 5_000 }
         var quiet = 0; while (feed.next() == 0f) quiet++
-        assertEquals(6.0, quiet / rate.toDouble(), 0.001); assertEquals(110.6, feed.whisper!!.left, 0.1)
+        assertEquals(6.0, quiet / rate.toDouble(), 0.001); assertEquals(110.6, feed.tones!!.left, 0.1)
         var on = 1; while (!feed.finished) { feed.next(); on++ }
         assertEquals(162 * 8192.0 / 12000, on / rate.toDouble(), 0.001)
         feed.rewind(); assertFalse(feed.finished)
@@ -34,7 +34,7 @@ class WsprTest {
 
     @Test fun everyBandHasItsSpot() {
         for (rate in listOf(294e3, 296e3)) for (b in Bands.all.filter { !it.broadcast }) {
-            val f = b.wspr!!; assertTrue(b.name, b.fits(f, Mode.USB, data = true)); assertEquals(b.name, f, Planner.nearest(f, Mode.USB, rate).rfHz, 0.5)
+            val f = b.wspr!!; assertTrue(b.name, b.fits(f, Mode.USB, Data.WSPR)); assertEquals(b.name, f, Planner.nearest(f, Mode.USB, rate).rfHz, 0.5)
         }
     }
 
