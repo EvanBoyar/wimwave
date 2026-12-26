@@ -93,6 +93,12 @@ class AppTest {
         ui { repeat(300) { rig.step(1) } }; assertEquals("1700", rig.dialText()); ui { repeat(300) { rig.step(-1) } }; assertEquals("530", rig.dialText())
     }
 
+    @Test fun fmOnTheDial() {
+        tap("Get started"); tap("Open the dial"); tap("FM"); assertEquals(Mode.FM, rig.mode.value); assertEquals(1000e3, rig.plan.rfHz, 0.5); shot("light-d-fm")
+        ui { assertNull(rig.enter(29600.0)) }; assertEquals("10 m", rig.band.value.name); assertEquals(Mode.FM, rig.mode.value); shot("light-d-fm10")
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertFalse(Mode.FM in rig.modes(rig.band.value))
+    }
+
     @Test fun stepKeysOnTheDial() {
         tap("Get started"); tap("Open the dial"); ui { rig.tune(1030e3) }; shot("light-c-1030")
         tap("0.1 kHz"); rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle(); assertEquals("1030.1", rig.dialText()); shot("light-c-fine")

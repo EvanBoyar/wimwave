@@ -112,7 +112,7 @@ class Nco(freq: Double, private val rate: Int) {
     var s = 0f; private set
     fun next() {
         p += step
-        if (p >= 1.0) p -= 1.0
+        if (p >= 1.0) p -= 1.0 else if (p < 0.0) p += 1.0
         val x = p * SIZE
         val i = x.toInt()
         val f = (x - i).toFloat()

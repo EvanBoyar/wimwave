@@ -100,7 +100,7 @@ class Rig(private val app: Application) {
     /** True when the screen can't hit the dial exactly and sends a little to one side instead. */
     val nudged get() = abs(plan.rfHz - dial.value) > 60
 
-    fun modes(b: Band): List<Mode> = listOf(Mode.AM, Mode.CW, Mode.USB, Mode.LSB).filter { b.segment(it) != null }
+    fun modes(b: Band): List<Mode> = listOf(Mode.AM, Mode.CW, Mode.USB, Mode.LSB, Mode.FM).filter { b.segment(it) != null }
 
     fun pickBand(b: Band) {
         band.value = b
@@ -147,7 +147,7 @@ class Rig(private val app: Application) {
     fun tuneToBeacon() { dial.value = nearestBeacon }
     val nearestBeacon: Double get() = lineRate / 2 * (2 * (dial.value / lineRate - 0.5).roundToInt().coerceAtLeast(0) + 1)
     val onBeaconSpot get() = abs(dial.value - nearestBeacon) < 1
-    /** SSB's two sidebands would overlap on the beacon's own carrier. */
+    /** On the beacon's own carrier SSB's two sidebands would overlap, and FM's two copies would cancel. */
     val canSendOnBeacon get() = mode.value == Mode.AM || mode.value == Mode.CW
 
     val rateNote: String get() = when (rateFrom.value) {

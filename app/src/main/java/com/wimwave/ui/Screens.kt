@@ -107,7 +107,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
             Keys(modes, rig.mode.value, { it.name }) { rig.pickMode(it) }
             if (rig.mode.value != Mode.AM) {
                 Spacer(Modifier.height(10.dp))
-                Text("An ordinary AM radio can't play ${rig.mode.value.name}. Use a ham or shortwave receiver.", style = Type.small, color = f.quiet)
+                Text(if (rig.mode.value == Mode.FM) "This is narrow FM, the ham kind. Use a ham receiver set to FM." else "An ordinary AM radio can't play ${rig.mode.value.name}. Use a ham or shortwave receiver.", style = Type.small, color = f.quiet)
             }
             Spacer(Modifier.height(24.dp))
             Text("What to send", style = Type.heading, color = f.ink, modifier = Modifier.semantics { heading() })

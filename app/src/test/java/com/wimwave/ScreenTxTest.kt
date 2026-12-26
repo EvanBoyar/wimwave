@@ -190,7 +190,7 @@ class ScreenTxTest {
         for (r in listOf(294000.0, 296000.0)) for (m in Mode.entries) {
             val range = Bands.all[0].range(m)!!; var worst = 0.0; var f = range.start
             while (f <= range.endInclusive) { val p = Planner.nearest(f, m, r); worst = max(worst, abs(p.rfHz - f)); f += 100 }
-            println("DIAL $m at $r: worst miss %.1f kHz".format(worst / 1e3)); assertTrue(worst <= 5000.5)
+            println("DIAL $m at $r: worst miss %.1f kHz".format(worst / 1e3)); assertTrue(worst <= if (m == Mode.FM) 8300.5 else 5000.5)
         }
         assertEquals(1029e3, Planner.nearest(1030e3, Mode.AM, 294e3).rfHz, 0.5)
         for (b in Bands.all) assertNotNull(b.name, Bands.best(b, b.usualMode, 294e3))
@@ -204,5 +204,31 @@ class ScreenTxTest {
             val a = power(re, im, s * 700.0); val opp = max(power(re, im, -s * 700.0), power(re, im, -s * 1900.0))
             println("SCREEN beside beacon $mode ${rf / 1e3}: ${opp - a}"); assertTrue(opp - a < -30)
         }
+    }
+
+    /** Narrow FM, taken apart the way a receiver does it: swing in Hz, centring in Hz, and everything unwanted in dB. */
+    private fun fmHeard(rf: Double, tone: Double, lit: Int, filter: Double): Triple<Double, Double, Double> {
+        val m = Modulator(Planner.nearest(rf, Mode.FM, rate.toDouble()).also { assertEquals(rf, it.rfHz, 0.5) })
+        val fr = ScreenFrames(lines, lit, m, hz); val v = FloatArray(108 * lines); val b = ByteArray(lit); var i = 0
+        for (k in 0 until 108) { fr.render(b) { audio(i++, fr.baseRate, tone) }; for (y in 0 until lit) v[k * lines + y] = (b[y].toInt() and 255) / 255f }
+        val (re0, im0) = air(v, rf, filter); val skip = 8000; val re = re0.copyOfRange(skip, re0.size); val im = im0.copyOfRange(skip, im0.size)
+        val d = DoubleArray(re.size - 1) { atan2(im[it + 1] * re[it] - re[it + 1] * im[it], re[it + 1] * re[it] + im[it + 1] * im[it]) * rate / 6 / (2 * PI) }
+        val z = DoubleArray(d.size)
+        fun heard(f: Double) = power(d, z, f) - 20 * log10(f / 1000)      // a receiver cuts the treble
+        val junk = (10..100).map { it * 30.0 }.filter { abs(it - tone) > 20 }.sumOf { 10.0.pow(heard(it) / 10) }
+        return Triple(2 * 10.0.pow(power(d, z, tone) / 20), d.average(), 10 * log10(junk) - heard(tone))
+    }
+
+    @Test fun fm() {
+        for (rf in listOf(700e3, 1000e3, 1200e3, 29600e3, 52000e3)) for (tone in listOf(500.0, 1000.0, 2000.0)) {
+            val (swing, off, junk) = fmHeard(rf, tone, lines, 9000.0)
+            println("SCREEN FM %.0f kHz, %.0f Hz tone: swing %.1f kHz, off centre %.0f Hz, unwanted %.1f dB".format(rf / 1e3, tone, swing / 1e3, off, junk))
+            assertTrue(swing in 1000.0..6000.0); assertTrue(abs(off) < 5); assertTrue(junk < -30)
+        }
+        // The dark gap between frames buzzes. A narrow receiver filter bridges most of it.
+        for (filter in listOf(9000.0, 6000.0)) println("SCREEN FM gap, filter +/-%.0f kHz: ".format(filter / 1e3) +
+            listOf(700e3, 1000e3, 1200e3).joinToString { "%.0f dB".format(fmHeard(it, 1000.0, height, filter).third.also { j -> assertTrue(j < -5) }) })
+        for (b in Bands.all) if (b.fm != null) assertNotNull(b.name, Bands.best(b, Mode.FM, 294e3))
+        assertFalse(Bands.all.first { it.name == "10 m" }.fits(28500e3, Mode.FM))
     }
 }

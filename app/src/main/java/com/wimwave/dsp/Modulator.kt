@@ -5,6 +5,7 @@ import kotlin.math.sqrt
 /**
  * Turns programme audio (or a keying envelope) at [baseRate] into line levels at the line rate.
  *
+ * FM holds full strength and swings the carrier instead, with the treble lift that FM receivers take back out.
  * AM uses the beacon's own carrier level and modulation depth, so a transmission is as strong as the beacon.
  */
 class Modulator(first: Plan, micGainDb: Double = 24.0) {
@@ -18,8 +19,14 @@ class Modulator(first: Plan, micGainDb: Double = 24.0) {
     private val voice: AnalyticBandpass? = when (plan.mode) {
         Mode.USB, Mode.LSB -> AnalyticBandpass(Planner.SSB_LO, Planner.SSB_HI, baseRate)
         Mode.AM -> AnalyticBandpass(120.0, Planner.AM_BW - 200, baseRate)
+        Mode.FM -> AnalyticBandpass(250.0, 3000.0, baseRate)
         Mode.CW -> null
     }
+    /** Clears up what the FM limiter adds above the voice range. */
+    private val afterLimit = if (plan.mode == Mode.FM) AnalyticBandpass(150.0, 3100.0, baseRate) else null
+    private val lift = (FM_LEVEL * baseRate / (2 * Math.PI * 1000)).toFloat()
+    private var last = 0f
+    private val swing = Nco(0.0, rate)
     private val alc = Alc(baseRate, micGainDb)
     private val interp = Interpolator(factor)
     private val upRe = FloatArray(factor)
@@ -43,7 +50,19 @@ class Modulator(first: Plan, micGainDb: Double = 24.0) {
             val g = alc.gain(sqrt(v.re * v.re + v.im * v.im))
             re = v.re * g
             im = v.im * g
-            if (now.mode == Mode.AM) {
+            if (now.mode == Mode.FM) {
+                val lifted = ((re - last) * lift).coerceIn(-1f, 1f)
+                last = re
+                afterLimit!!.push(lifted)
+                interp.push(afterLimit.re, 0f, upRe, upIm)
+                for (k in 0 until factor) {
+                    osc.next()
+                    swing.retune(upRe[k] * now.side * Planner.FM_DEVIATION)
+                    swing.next()
+                    out[k] = (osc.c * swing.c - osc.s * swing.s).coerceIn(-1f, 1f)
+                }
+                return
+            } else if (now.mode == Mode.AM) {
                 re = AM_CARRIER * (1 + AM_DEPTH * re.coerceIn(-1f, 1f))
                 im = 0f
             } else {
@@ -62,5 +81,7 @@ class Modulator(first: Plan, micGainDb: Double = 24.0) {
     companion object {
         const val AM_CARRIER = 0.5f
         const val AM_DEPTH = 0.95f
+        /** How much of the full swing a loud 1 kHz tone uses. */
+        const val FM_LEVEL = 0.7f
     }
 }
