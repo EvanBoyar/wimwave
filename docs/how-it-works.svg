@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 444" width="680" height="444" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>How stripes on the screen become an AM radio signal</title>
+<rect x=".5" y=".5" width="679" height="443" rx="10" fill="#fff" stroke="#d1d1d1"/>
+<text x="130" y="42" text-anchor="middle" font-size="15" font-weight="600" fill="#222">Lines on the screen</text><text x="130" y="61" text-anchor="middle" font-size="12.5" fill="#5e5e5e">Brightness of each line</text>
+<text x="350" y="42" text-anchor="middle" font-size="15" font-weight="600" fill="#222">Voltage in the panel</text><text x="350" y="61" text-anchor="middle" font-size="12.5" fill="#5e5e5e">Set by each line's brightness</text>
+<text x="560" y="42" text-anchor="middle" font-size="15" font-weight="600" fill="#222">Sound from the radio</text><text x="560" y="61" text-anchor="middle" font-size="12.5" fill="#5e5e5e">Outline of the swings</text>
+<path d="M36 84L36 380M31 374L36 380L41 374" fill="none" stroke="#878787" stroke-width="1.5"/>
+<path d="M210 232L246 232M240 227L246 232L240 237" fill="none" stroke="#878787" stroke-width="1.5"/>
+<path d="M450 232L486 232M480 227L486 232L480 237" fill="none" stroke="#878787" stroke-width="1.5"/>
+<text x="36" y="409" text-anchor="middle" font-size="12.5" fill="#5e5e5e">Time</text>
+<path d="M258 82V390" stroke="#d1d1d1" fill="none"/>
+<path d="M258 390H438M258 386V394M318 386V394M438 386V394" fill="none" stroke="#878787"/>
+<text x="258" y="409" text-anchor="middle" font-size="12.5" fill="#5e5e5e">0 V</text><text x="258" y="425" text-anchor="middle" font-size="12.5" fill="#5e5e5e"></text>
+<text x="318" y="409" text-anchor="middle" font-size="12.5" fill="#5e5e5e">~2 V</text><text x="318" y="425" text-anchor="middle" font-size="12.5" fill="#5e5e5e">White</text>
+<text x="438" y="409" text-anchor="middle" font-size="12.5" fill="#5e5e5e">~6 V</text><text x="438" y="425" text-anchor="middle" font-size="12.5" fill="#5e5e5e">Black</text>
+<g shape-rendering="crispEdges">
+<rect x="60" y="82" width="140" height="5" fill="#838383"/>
+<rect x="60" y="87" width="140" height="5" fill="#797979"/>
+<rect x="60" y="92" width="140" height="5" fill="#8b8b8b"/>
+<rect x="60" y="97" width="140" height="5" fill="#6d6d6d"/>
+<rect x="60" y="102" width="140" height="5" fill="#9c9c9c"/>
+<rect x="60" y="107" width="140" height="5" fill="#585858"/>
+<rect x="60" y="112" width="140" height="5" fill="#b3b3b3"/>
+<rect x="60" y="117" width="140" height="5" fill="#404040"/>
+<rect x="60" y="122" width="140" height="5" fill="#cccccc"/>
+<rect x="60" y="127" width="140" height="5" fill="#272727"/>
+<rect x="60" y="132" width="140" height="5" fill="#e3e3e3"/>
+<rect x="60" y="137" width="140" height="5" fill="#131313"/>
+<rect x="60" y="142" width="140" height="5" fill="#f4f4f4"/>
+<rect x="60" y="147" width="140" height="5" fill="#060606"/>
+<rect x="60" y="152" width="140" height="5" fill="#fbfbfb"/>
+<rect x="60" y="157" width="140" height="5" fill="#040404"/>
+<rect x="60" y="162" width="140" height="5" fill="#f9f9f9"/>
+<rect x="60" y="167" width="140" height="5" fill="#0b0b0b"/>
+<rect x="60" y="172" width="140" height="5" fill="#ececec"/>
+<rect x="60" y="177" width="140" height="5" fill="#1c1c1c"/>
+<rect x="60" y="182" width="140" height="5" fill="#d8d8d8"/>
+<rect x="60" y="187" width="140" height="5" fill="#333333"/>
+<rect x="60" y="192" width="140" height="5" fill="#bfbfbf"/>
+<rect x="60" y="197" width="140" height="5" fill="#4c4c4c"/>
+<rect x="60" y="202" width="140" height="5" fill="#a7a7a7"/>
+<rect x="60" y="207" width="140" height="5" fill="#636363"/>
+<rect x="60" y="212" width="140" height="5" fill="#929292"/>
+<rect x="60" y="217" width="140" height="5" fill="#747474"/>
+<rect x="60" y="222" width="140" height="5" fill="#868686"/>
+<rect x="60" y="227" width="140" height="5" fill="#7c7c7c"/>
+<rect x="60" y="232" width="140" height="5" fill="#838383"/>
+<rect x="60" y="237" width="140" height="5" fill="#797979"/>
+<rect x="60" y="242" width="140" height="5" fill="#8b8b8b"/>
+<rect x="60" y="247" width="140" height="5" fill="#6d6d6d"/>
+<rect x="60" y="252" width="140" height="5" fill="#9c9c9c"/>
+<rect x="60" y="257" width="140" height="5" fill="#585858"/>
+<rect x="60" y="262" width="140" height="5" fill="#b3b3b3"/>
+<rect x="60" y="267" width="140" height="5" fill="#404040"/>
+<rect x="60" y="272" width="140" height="5" fill="#cccccc"/>
+<rect x="60" y="277" width="140" height="5" fill="#272727"/>
+<rect x="60" y="282" width="140" height="5" fill="#e3e3e3"/>
+<rect x="60" y="287" width="140" height="5" fill="#131313"/>
+<rect x="60" y="292" width="140" height="5" fill="#f4f4f4"/>
+<rect x="60" y="297" width="140" height="5" fill="#060606"/>
+<rect x="60" y="302" width="140" height="5" fill="#fbfbfb"/>
+<rect x="60" y="307" width="140" height="5" fill="#040404"/>
+<rect x="60" y="312" width="140" height="5" fill="#f9f9f9"/>
+<rect x="60" y="317" width="140" height="5" fill="#0b0b0b"/>
+<rect x="60" y="322" width="140" height="5" fill="#ececec"/>
+<rect x="60" y="327" width="140" height="5" fill="#1c1c1c"/>
+<rect x="60" y="332" width="140" height="5" fill="#d8d8d8"/>
+<rect x="60" y="337" width="140" height="5" fill="#333333"/>
+<rect x="60" y="342" width="140" height="5" fill="#bfbfbf"/>
+<rect x="60" y="347" width="140" height="5" fill="#4c4c4c"/>
+<rect x="60" y="352" width="140" height="5" fill="#a7a7a7"/>
+<rect x="60" y="357" width="140" height="5" fill="#636363"/>
+<rect x="60" y="362" width="140" height="5" fill="#929292"/>
+<rect x="60" y="367" width="140" height="5" fill="#747474"/>
+<rect x="60" y="372" width="140" height="5" fill="#868686"/>
+<rect x="60" y="377" width="140" height="5" fill="#7c7c7c"/>
+</g><rect x="60" y="82" width="140" height="300" fill="none" stroke="#878787"/>
+<path d="M376.3 82V87L380.9 87V92L372.7 92V97L386.8 97V102L364.8 102V107L396.4 107V112L353.9 112V117L408.0 117V122L342.1 122V127L419.6 127V132L331.2 132V137L429.2 137V142L323.3 142V147L435.1 147V152L319.7 152V157L436.3 157V162L320.9 162V167L432.7 167V172L326.8 172V177L424.8 177V182L336.4 182V187L413.9 187V192L348.0 192V197L402.1 197V202L359.6 202V207L391.2 207V212L369.2 212V217L383.3 217V222L375.1 222V227L379.7 227V232L376.3 232V237L380.9 237V242L372.7 242V247L386.8 247V252L364.8 252V257L396.4 257V262L353.9 262V267L408.0 267V272L342.1 272V277L419.6 277V282L331.2 282V287L429.2 287V292L323.3 292V297L435.1 297V302L319.7 302V307L436.3 307V312L320.9 312V317L432.7 317V322L326.8 322V327L424.8 327V332L336.4 332V337L413.9 337V342L348.0 342V347L402.1 347V352L359.6 352V357L391.2 357V362L369.2 362V367L383.3 367V372L375.1 372V377L379.7 377V382" fill="none" stroke="#378add" stroke-width="1.2"/>
+<path d="M382.5 82L383.1 87L385.0 92L387.9 97L391.9 102L396.8 107L402.2 112L408.0 117L414.0 122L419.8 127L425.2 132L430.1 137L434.1 142L437.0 147L438.9 152L439.5 157L438.9 162L437.0 167L434.1 172L430.1 177L425.2 182L419.8 187L414.0 192L408.0 197L402.2 202L396.8 207L391.9 212L387.9 217L385.0 222L383.1 227L382.5 232L383.1 237L385.0 242L387.9 247L391.9 252L396.7 257L402.2 262L408.0 267L414.0 272L419.8 277L425.2 282L430.1 287L434.1 292L437.0 297L438.9 302L439.5 307L438.9 312L437.0 317L434.1 322L430.1 327L425.2 332L419.8 337L414.0 342L408.0 347L402.2 352L396.8 357L391.9 362L387.9 367L385.0 372L383.1 377L382.5 382" fill="none" stroke="#d85a30" stroke-width="1.5" stroke-dasharray="4 3"/>
+<path d="M373.5 82L372.9 87L371.0 92L368.1 97L364.1 102L359.2 107L353.8 112L348.0 117L342.0 122L336.2 127L330.8 132L325.9 137L321.9 142L319.0 147L317.1 152L316.5 157L317.1 162L319.0 167L321.9 172L325.9 177L330.8 182L336.2 187L342.0 192L348.0 197L353.8 202L359.2 207L364.1 212L368.1 217L371.0 222L372.9 227L373.5 232L372.9 237L371.0 242L368.1 247L364.1 252L359.3 257L353.8 262L348.0 267L342.0 272L336.2 277L330.8 282L325.9 287L321.9 292L319.0 297L317.1 302L316.5 307L317.1 312L319.0 317L321.9 322L325.9 327L330.8 332L336.2 337L342.0 342L348.0 347L353.8 352L359.2 357L364.1 362L368.1 367L371.0 372L372.9 377L373.5 382" fill="none" stroke="#d85a30" stroke-width="1.5" stroke-dasharray="4 3"/>
+<path d="M507.8 82L508.9 87L512.3 92L517.7 97L525.0 102L533.9 107L543.9 112L554.5 117L565.5 122L576.1 127L586.1 132L595.0 137L602.3 142L607.7 147L611.1 152L612.2 157L611.1 162L607.7 167L602.3 172L595.0 177L586.1 182L576.1 187L565.5 192L554.5 197L543.9 202L533.9 207L525.0 212L517.7 217L512.3 222L508.9 227L507.8 232L508.9 237L512.3 242L517.7 247L525.0 252L533.9 257L543.9 262L554.5 267L565.5 272L576.1 277L586.1 282L595.0 287L602.3 292L607.7 297L611.1 302L612.2 307L611.1 312L607.7 317L602.3 322L595.0 327L586.1 332L576.1 337L565.5 342L554.5 347L543.9 352L533.9 357L525.0 362L517.7 367L512.3 372L508.9 377L507.8 382" fill="none" stroke="#d85a30" stroke-width="2"/></svg>

@@ -5,25 +5,26 @@ centimetres.
 
 ## How it works
 
-A panel writes one line at a time, and all of its column wires swing to each new line together. A picture made of plain
-horizontal lines is therefore a waveform with one sample per line, at roughly 300,000 samples a second. It comes out at
-the wanted frequency and at copies around every multiple of the line rate.
+![Stripes on the screen become voltage swings in the panel, and the outline of the swings is the sound the radio plays](docs/how-it-works.svg)
 
-- **Beacon**: alternate light and dark lines carrying a long-short-short beep. Heard on every odd multiple of half the
-  line rate, whatever that rate is.
-- **Line rate**: starts from the display timing in Google's kernel source, 2450 lines x 120 Hz = 294,000 on a Pixel 11.
-  It can be typed in, or measured.
-- **Tuning**: every number on the dial can be picked, in steps of 10, 1 or 0.1 kHz. `Planner.nearest` sends on the closest
-  frequency the screen can manage and the dial says where that is. The miss is at most 5 kHz for AM, 1.6 kHz for SSB,
-  0.4 kHz for CW, 8.3 kHz for FM.
-- **FM**: narrow, with 5 kHz of swing, in the AM broadcast band, 10 m and 6 m. Copies of the signal repeat every half line
-  rate, about 147 kHz, which leaves no room for a full 200 kHz broadcast FM channel. The dark gap between frames
-  adds a 120 Hz buzz, which a receiver with a narrow FM filter mostly removes.
-- **Measuring** (`LineMeter`): a radio tuned to the beacon plays a pattern that sits in the top half of the picture, then
-  the bottom half, then nowhere. The mic hears how much later the second one arrives in each frame. That gives the lines
-  per frame as a ratio to the refresh period, so the radio's tone, the room and the mic's clock all cancel out.
-- **On air**: stripes fill the screen, and the controls slide away after a few seconds. While they are up they cost about
-  2 dB. They are full height, which takes the same bite out of every line and adds no buzz.
+*Voltages are estimates. On most phone OLEDs, darker means a higher voltage.*
+
+A screen draws one line at a time. Wires run from the top of the screen to the bottom, and each time a new line is drawn,
+they all switch to the voltage for that line's brightness. Changing voltages give off radio waves, so a picture made of
+plain stripes is also a radio signal.
+
+Light and dark stripes make a steady wave that a radio can tune to. Making them stronger and weaker in time with a sound
+puts that sound on the wave, which is how AM radio works.
+
+The app can also send narrow FM, which keeps the stripes at full strength and varies their spacing with the sound instead.
+There isn't room for the wide FM that broadcast stations use, so it needs a radio that can receive narrow FM.
+
+A Pixel 11 draws 294,000 lines a second, enough to draw a wave of up to 147 kHz. AM radio starts at about 530 kHz, but
+each line switches abruptly, which creates weaker copies of the signal at higher frequencies. The app picks its stripes so
+that one of those copies lands where the radio is tuned.
+
+That takes an exact line rate, which varies between phones. The app can measure it by playing a test pattern through the
+radio and listening with the phone's mic.
 
 ## Layout
 
