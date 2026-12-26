@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Wimwave" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/faceplate</item>
+    </style>
+</resources>

@@ -1,0 +1,16 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+captures/
+
+# This machine only
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Signing keys never belong here
+*.jks
+*.keystore
+*.p12

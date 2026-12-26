@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*', '[0-9]*']
+
+permissions:
+  contents: write
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Read the version from the tag
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]{1,2}(\.[0-9]{1,2})?(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag $TAG should look like v1.3 or v1.3.1"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: ./gradlew --console=plain -PappVersion="$VERSION" :app:testDebugUnitTest
+
+      - name: Build
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          WIMWAVE_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE" ]; then
+            export WIMWAVE_KEYSTORE="$RUNNER_TEMP/signing.p12"
+            trap 'rm -f "$WIMWAVE_KEYSTORE"' EXIT
+            printf '%s' "$SIGNING_KEYSTORE" | base64 --decode --ignore-garbage > "$WIMWAVE_KEYSTORE"
+          else
+            echo "::warning::SIGNING_KEYSTORE is not set, so this APK is signed with a one-time key and can't be updated in place."
+          fi
+          ./gradlew --no-daemon --console=plain -PappVersion="$VERSION" :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Wimwave-$VERSION.apk"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            options=(--verify-tag --generate-notes --title "Wimwave $VERSION")
+            [[ "$VERSION" == *-* ]] && options+=(--prerelease)
+            gh release create "$TAG" "${options[@]}"
+          fi
+          gh release upload "$TAG" "Wimwave-$VERSION.apk" --clobber

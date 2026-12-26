@@ -1,0 +1,165 @@
+package com.wimwave
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.wimwave.dsp.*
+import com.wimwave.ui.*
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowBuild
+import org.robolectric.shadows.ShadowDisplayManager
+import java.io.File
+
+/** Makes the test device look like a Pixel 11 with a fresh install. */
+class Pixel11 : org.junit.rules.ExternalResource() {
+    override fun before() {
+        ShadowBuild.setDevice("cubs")
+        fun mode(id: Int, hz: Float) = ShadowDisplayManager.ModeBuilder.modeBuilder(id).setWidth(1080).setHeight(2424).setRefreshRate(hz).build()
+        ShadowDisplayManager.setSupportedModes(0, mode(0, 60f), mode(1, 120f))
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h923dp-420dpi")
+class AppTest {
+    @get:Rule(order = 0) val pixel = Pixel11()
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
+    private val rig get() = (rule.activity.application as WimwaveApp).rig
+    private fun ui(b: () -> Unit) { rule.runOnUiThread(b); rule.waitForIdle() }
+    private fun shot(n: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/shots/$n.png") }
+    private fun tap(t: String) { rule.onNodeWithText(t).performClick(); rule.waitForIdle() }
+    private fun opened() = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
+
+    @Before fun fresh() = ui { rig.resetAll(); rig.welcomed.reset() }
+
+    private fun walk(theme: String) {
+        shot("$theme-1-welcome")
+        tap("Get started"); shot("$theme-2-how")
+        tap("Open the dial"); assertTrue(rig.welcomed.value); shot("$theme-3-main")
+        assertEquals(294000.0, rig.lineRate, 0.01); assertEquals(1000e3, rig.plan.rfHz, 0.5)
+        tap("Audio file"); shot("$theme-4-file"); rule.onNodeWithText("Transmit").assertIsNotEnabled()
+        tap("CW"); shot("$theme-5-cw"); tap("AM")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        ui { rig.wpm.value = 25; rig.micGain.value = 12; rig.beaconFirst.value = true }; shot("$theme-6-settings")
+        tap("Measure it"); shot("$theme-7-find")
+        tap("Start the beacon"); assertNotNull(opened()); assertEquals(Job.FIND_BEACON, rig.job)
+        ui { rig.outcome = Outcome.HeardBeacon }; shot("$theme-8-measure")
+        ui { rig.outcome = Outcome.Failed("The phone couldn't hear the radio. Check it's still on the beacon, turn it up, and try again.") }; shot("$theme-8b-failed")
+        tap("Do it by ear instead"); shot("$theme-8c-ear"); tap("Back")
+        ui { rig.saveMeasurement(2468, 120.02); rig.outcome = Outcome.Measured }; shot("$theme-9-done")
+        assertEquals("Measured with your radio", rig.rateNote)
+    }
+
+    @Test fun light() = walk("light")
+    @Test @Config(qualifiers = "+night") fun dark() = walk("dark")
+
+    @Test fun dialMovesAndRefusesWhatItCantSend() {
+        tap("Get started"); tap("Open the dial")
+        val start = rig.dial.value
+        // Holding keeps going. Letting go stops it.
+        rule.onNodeWithContentDescription("Higher frequency").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(2500); rule.onNodeWithContentDescription("Higher frequency").performTouchInput { up() }; rule.waitForIdle()
+        val held = rig.dial.value; assertTrue("held to $held", held >= start + 100e3)
+        rule.mainClock.advanceTimeBy(1000); assertEquals(held, rig.dial.value, 0.1); ui { rig.tune(start) }
+        rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle()
+        assertTrue(rig.dial.value > start)
+        rule.onNodeWithContentDescription("Tuning dial").performTouchInput { swipeLeft(centerX + 200, centerX - 200) }; rule.waitForIdle()
+        assertTrue("${rig.dial.value}", rig.dial.value > start + 50e3)
+        // Typing inside any dialog hangs this test environment, so check what the dialog calls instead.
+        ui { assertNull(rig.enter(7180.0)) }
+        assertEquals("40 m", rig.band.value.name); assertEquals(7180e3, rig.dial.value, 0.1); shot("light-a-40m")
+        assertNotNull(rig.enter(2500.0)); assertEquals(7180e3, rig.dial.value, 0.1)
+        rule.onNodeWithText("40 m").performClick(); rule.waitForIdle(); rule.onAllNodes(isRoot())[1].captureRoboImage("build/shots/light-b-bands.png")
+        assertEquals(rig.dial.value, rig.plan.rfHz, 0.5)
+        ui { rig.resetDial(); rig.step.reset(); repeat(3) { rig.step(1) } }; assertEquals(1030e3, rig.dial.value, 0.1); assertEquals(1029e3, rig.plan.rfHz, 0.5); assertTrue(rig.nudged)
+        ui { rig.step.value = 1; rig.step(1) }; assertEquals("1030.1", rig.dialText())
+        ui { rig.step.value = 10; rig.step(1) }; assertEquals("1031", rig.dialText()); ui { rig.step.value = 100; rig.step(-1) }; assertEquals("1030", rig.dialText())
+        ui { repeat(300) { rig.step(1) } }; assertEquals("1700", rig.dialText()); ui { repeat(300) { rig.step(-1) } }; assertEquals("530", rig.dialText())
+    }
+
+    @Test fun stepKeysOnTheDial() {
+        tap("Get started"); tap("Open the dial"); ui { rig.tune(1030e3) }; shot("light-c-1030")
+        tap("0.1 kHz"); rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle(); assertEquals("1030.1", rig.dialText()); shot("light-c-fine")
+    }
+
+    @Test fun eachSettingResetsAlone() {
+        ui { rig.saveMeasurement(2468, 120.0); rig.wpm.value = 30; rig.micGain.value = 3; rig.autoStop.value = 30; rig.repeat.value = true; rig.message.value = "HI" }
+        tap("Get started"); tap("Open the dial")
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.onNodeWithContentDescription("Reset Morse speed").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals(18, rig.wpm.value); assertEquals(3, rig.micGain.value)
+        rule.onNodeWithContentDescription("Reset Morse speed").assertDoesNotExist()
+        for (n in listOf("Microphone boost", "Morse message", "Repeat Morse message", "Stop automatically")) rule.onNodeWithContentDescription("Reset $n").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(listOf(rig.micGain, rig.message, rig.repeat, rig.autoStop).none { it.changed }); assertEquals(2468, rig.lines.value)
+        rule.onNodeWithContentDescription("Reset Line rate").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals(294000.0, rig.lineRate, 0.01); assertEquals("Expected for the Pixel 11", rig.rateNote)
+        ui { assertNull(rig.enterRate(296000.0)) }; assertEquals(296000.0, rig.lineRate, 0.01); assertEquals("Entered by you", rig.rateNote)
+        assertNotNull(rig.enterRate(1000.0)); assertNotNull(rig.enterRate(900000.0)); assertEquals(296000.0, rig.lineRate, 0.01)
+        ui { rig.wpm.value = 9 }
+        rule.onNodeWithText("Reset all settings").performScrollTo().performClick(); tap("Reset all"); assertEquals(18, rig.wpm.value)
+    }
+
+    @Test fun worksWithoutMeasuring() {
+        tap("Get started"); tap("Open the dial"); tap("Transmit"); assertNotNull(opened()); assertEquals(Job.SEND, rig.job)
+        val a = org.robolectric.Robolectric.buildActivity(OnAirActivity::class.java).create().start().resume().get(); assertFalse(a.isFinishing)
+        val before = rig.dial.value
+        a.onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP))
+        assertTrue(rig.dial.value > before); a.finish()
+        // Going from the beacon to a program has to stay where the radio already is.
+        ui { rig.tuneToBeacon() }; assertEquals(1029e3, rig.dial.value, 0.5); assertEquals(rig.lineRate / 2, rig.plan.offsetHz, 0.5); assertEquals("1029", rig.dialText())
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h923dp-420dpi")
+class RailTest {
+    @get:Rule(order = 0) val pixel = Pixel11()
+    @get:Rule(order = 1) val rule = createComposeRule()
+
+    private fun rail(name: String, job: Job, tweak: (Rig, OnAirState) -> Unit = { _, _ -> }) {
+        val rig = (ApplicationProvider.getApplicationContext<android.app.Application>() as WimwaveApp).rig
+        rig.resetAll()
+        val st = OnAirState(job); tweak(rig, st)
+        val rows = ByteArray(2424)
+        (if (job == Job.SEND) ScreenFrames(rig.lines.value, 2424, rig.modulator(), 120.0) else ScreenFrames(rig.lines.value, 2424, null, 120.0)).let { f -> var i = 0; repeat(30) { f.render(rows) { kotlin.math.sin(i++ * 0.09).toFloat() * 0.2f } } }
+        rule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize()) { for (y in 0 until size.height.toInt()) { val v = (rows[y.coerceAtMost(2423)].toInt() and 255) / 255f; drawRect(Color(v, v, v), Offset(0f, y.toFloat()), Size(size.width, 1f)) } }
+                Box(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).width(RAIL_WIDTH_DP.dp).fillMaxHeight()) { WimwaveTheme(dark = true) { OnAirRail(rig, st, {}, {}, {}, { rig.step(it) }, {}) } }
+            }
+        }
+        rule.onRoot().captureRoboImage("build/shots/rail-$name.png")
+    }
+    @Test fun send() = rail("send", Job.SEND)
+    @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
+    @Test fun hidden() = rail("hidden", Job.SEND) { _, s -> s.controls = false }
+    @Test fun keysStayPut() {
+        rail("40m", Job.SEND) { r, _ -> r.enter(7195.0); r.pickMode(Mode.LSB) }
+        val rig = (ApplicationProvider.getApplicationContext<android.app.Application>() as WimwaveApp).rig
+        fun spots() = listOf("Higher frequency", "Lower frequency").map { rule.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }
+        val first = spots()
+        repeat(12) { rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle(); assertEquals(first, spots()); if (it == 5) { rig.step.value = 1; rule.waitForIdle() } }; rule.onRoot().captureRoboImage("build/shots/rail-fine.png")
+    }
+    @Test fun beacon() = rail("beacon", Job.BEACON) { _, s -> s.sending = false }
+    @Test fun find() = rail("find", Job.FIND_BEACON)
+    @Test fun measure() = rail("measure", Job.MEASURE) { _, s -> s.progress = 0.62f }
+    @Test fun match() = rail("match", Job.MATCH) { _, s -> s.trying = 2736 }
+}

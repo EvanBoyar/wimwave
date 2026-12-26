@@ -1,0 +1,9 @@
+<resources>
+    <color name="ic_bg">#0E4C77</color>
+    <style name="Theme.Wimwave" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/faceplate</item>
+    </style>
+    <style name="Theme.Wimwave.OnAir" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
