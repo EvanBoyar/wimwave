@@ -7,7 +7,6 @@ centimetres.
 
 **[Download Wimwave.apk](https://github.com/EvanBoyar/wimwave/releases/latest/download/Wimwave.apk)** on an Android phone, open
 it, and allow the install if asked. The link always gets the newest [release](https://github.com/EvanBoyar/wimwave/releases/latest).
-While this repository is private, it only works in a browser that is signed in to GitHub with access.
 
 ## How it works
 
