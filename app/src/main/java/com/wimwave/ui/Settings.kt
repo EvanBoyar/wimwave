@@ -54,6 +54,15 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Item("Stop automatically", "Rests the screen if you forget", rig.autoStop.changed, rig.autoStop::reset)
             Keys(listOf(3, 10, 30), rig.autoStop.value, { "$it min" }) { rig.autoStop.value = it }
 
+            Group("Experimental")
+            Item("WSPR", "Adds it to the things you can send. It gets through when a signal is too weak to hear.", rig.wspr.changed, { rig.useWspr(false) }) { Toggle(rig.wspr) { rig.useWspr(it) } }
+            if (rig.wspr.value) {
+                HorizontalDivider(color = f.line)
+                Item("Callsign", rig.callsign.value.ifBlank { "Not set" }, rig.callsign.changed, rig.callsign::reset)
+                HorizontalDivider(color = f.line)
+                Item("Grid square", rig.grid.value.ifBlank { "Not set" }, rig.grid.changed, rig.grid::reset)
+            }
+
             Spacer(Modifier.height(32.dp))
             QuietButton("Reset all settings", Modifier.offset(x = (-12).dp)) { confirm = true }
             Spacer(Modifier.height(32.dp))

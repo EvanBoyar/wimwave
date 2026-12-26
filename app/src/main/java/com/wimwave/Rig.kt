@@ -21,6 +21,7 @@ import com.wimwave.dsp.Morse
 import com.wimwave.dsp.Plan
 import com.wimwave.dsp.Planner
 import com.wimwave.dsp.ScreenTiming
+import com.wimwave.dsp.Wspr
 import com.wimwave.dsp.baseFactor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -35,6 +36,7 @@ enum class Program(val title: String, val about: String, val cw: Boolean) {
     FILE("Audio file", "Music or a recording", false),
     MESSAGE("Morse message", "Type it and the phone keys it", true),
     KEY("Morse key", "Hold the screen to key by hand", true),
+    WSPR("WSPR", "Your callsign, in a very weak signal", false),
 }
 
 /** What the full-screen transmitter is there to do. */
@@ -70,6 +72,10 @@ class Rig(private val app: Application) {
     val wpm = Setting("wpm", 18, { it.toIntOrNull() })
     val message = Setting("message", "CQ CQ TEST", { it })
     val repeat = Setting("repeat", false, { it.toBooleanStrictOrNull() })
+    // WSPR
+    val wspr = Setting("wspr", false, { it.toBooleanStrictOrNull() })
+    val callsign = Setting("callsign", "", { it })
+    val grid = Setting("grid", "", { it })
     // Transmitting
     val autoStop = Setting("autoStop", 3, { it.toIntOrNull() })
     val beaconFirst = Setting("beaconFirst", false, { it.toBooleanStrictOrNull() })
@@ -91,26 +97,56 @@ class Rig(private val app: Application) {
     val lineRate get() = lines.value * refresh.value
     val beaconSpots: List<Double> get() = ScreenTiming.beaconSpots(lineRate, 1700e3).filter { it >= 530e3 }
 
-    val programs: List<Program> get() = Program.entries.filter { it.cw == (mode.value == Mode.CW) }
+    val programs: List<Program> get() = Program.entries.filter { if (it == Program.WSPR) wspr.value else it.cw == (mode.value == Mode.CW) }
     val program: Program get() = chosen.value.takeIf { it in programs } ?: programs.first()
-    fun choose(p: Program) { chosen.value = p }
+    private val sendingWspr get() = program == Program.WSPR
 
-    val range: ClosedFloatingPointRange<Double> get() = band.value.range(mode.value) ?: band.value.lo..band.value.hi
+    fun choose(p: Program) {
+        val was = program
+        chosen.value = p
+        if (p == Program.WSPR && was != p) tuneForWspr() else if (was == Program.WSPR && p != was) leaveWspr()
+    }
+
+    /** Hams meet at one agreed spot in each band. On the AM band any spot will do. */
+    private fun tuneForWspr() {
+        val spot = band.value.wspr
+        if (spot != null) { mode.value = Mode.USB; dial.value = spot } else if (mode.value != Mode.USB) mode.value = Mode.AM
+        keepInBand()
+    }
+
+    private fun leaveWspr() {
+        if (chosen.value == Program.WSPR) chosen.value = Program.TONE
+        if (band.value.segment(mode.value) == null) mode.value = band.value.usualMode
+        keepInBand()
+    }
+
+    /** Turns the experiment on or off. */
+    fun useWspr(on: Boolean) {
+        val was = sendingWspr
+        wspr.value = on
+        if (was && !on) leaveWspr()
+    }
+
+    val range: ClosedFloatingPointRange<Double> get() = band.value.range(mode.value, sendingWspr) ?: band.value.lo..band.value.hi
     val plan: Plan by derivedStateOf { Planner.nearest(dial.value, mode.value, lineRate) }
     /** True when the screen can't hit the dial exactly and sends a little to one side instead. */
     val nudged get() = abs(plan.rfHz - dial.value) > 60
 
-    fun modes(b: Band): List<Mode> = listOf(Mode.AM, Mode.CW, Mode.USB, Mode.LSB, Mode.FM).filter { b.segment(it) != null }
+    fun modes(b: Band): List<Mode> = listOf(Mode.AM, Mode.CW, Mode.USB, Mode.LSB, Mode.FM).filter { b.segment(it) != null || b.segment(it, sendingWspr) != null }
 
     fun pickBand(b: Band) {
+        val whisper = sendingWspr
         band.value = b
         mode.value = b.usualMode
         step.value = if (b.broadcast) 100 else 10
         dial.value = Bands.best(b, mode.value, lineRate) ?: range.start
+        if (whisper) { chosen.value = Program.WSPR; tuneForWspr() }
     }
 
     fun pickMode(m: Mode) {
+        val whisper = sendingWspr
         mode.value = m
+        if (whisper && (band.value.segment(m, true) == null || m != Mode.AM && m != Mode.USB)) leaveWspr()
         keepInBand()
     }
 
@@ -129,10 +165,12 @@ class Rig(private val app: Application) {
     /** Takes a typed frequency, switching band if needed. Returns what to say if it can't be used. */
     fun enter(khz: Double): String? {
         val hz = khz * 1000
-        val b = band.value.takeIf { it.fits(hz, mode.value) } ?: Bands.all.firstOrNull { it.fits(hz, mode.value) } ?: Bands.all.firstOrNull { it.fits(hz, it.usualMode) }
+        val w = sendingWspr
+        val b = band.value.takeIf { it.fits(hz, mode.value, w) } ?: Bands.all.firstOrNull { it.fits(hz, mode.value, w) } ?: Bands.all.firstOrNull { it.fits(hz, it.usualMode) }
             ?: return "That's outside the AM and US ham bands."
-        val m = if (b.fits(hz, mode.value)) mode.value else b.usualMode
+        val m = if (b.fits(hz, mode.value, w)) mode.value else b.usualMode
         band.value = b; mode.value = m; dial.value = hz
+        if (w && b.segment(m, true) == null) leaveWspr()
         return null
     }
 
@@ -178,7 +216,7 @@ class Rig(private val app: Application) {
     fun resetDial() { band.reset(); mode.reset(); dial.reset() }
 
     fun resetAll() {
-        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, chosen, step).forEach { it.reset() }
+        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, chosen, step, wspr, callsign, grid).forEach { it.reset() }
         resetRate(); resetDial()
     }
 
@@ -219,6 +257,8 @@ class Rig(private val app: Application) {
         program == Program.FILE && clipLoading -> "Loading your file"
         program == Program.FILE && clip == null -> "Choose a file first"
         program == Program.MESSAGE && Morse.units(message.value).isEmpty() -> "Write a message first"
+        program == Program.WSPR && !Wspr.callOk(callsign.value) -> "Enter your callsign first"
+        program == Program.WSPR && !Wspr.gridOk(grid.value) -> "Enter your grid square first, such as FN42"
         else -> null
     }
 
@@ -235,6 +275,15 @@ class Rig(private val app: Application) {
         open?.invoke(j)
     }
 
+    /**
+     * The plan to draw. WSPR has to land within 100 Hz, so it also allows for how fast this display really refreshes,
+     * going by its own timestamps. A line rate typed in by hand is left alone.
+     */
+    fun planFor(trueRefresh: Double?): Plan {
+        val ratio = (trueRefresh ?: return plan) / refresh.value
+        return if (sendingWspr && rateFrom.value != "entered" && abs(ratio - 1) < 0.002) plan.correctedFor(lineRate * ratio) else plan
+    }
+
     fun modulator() = Modulator(plan, micGain.value.toDouble())
 
     fun source(): Source? = when (program) {
@@ -243,6 +292,7 @@ class Rig(private val app: Application) {
         Program.FILE -> clip?.let { Source.Clip(it) }
         Program.MESSAGE -> Source.Text(message.value, wpm.value, repeat.value)
         Program.KEY -> Source.HandKey
+        Program.WSPR -> if (blocked == null) Source.Whisper(Wspr.encode(callsign.value, grid.value)) else null
     }
 
     companion object {

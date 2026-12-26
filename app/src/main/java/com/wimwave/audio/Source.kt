@@ -7,4 +7,6 @@ sealed interface Source {
     data class Clip(val samples: FloatArray) : Source
     data class Text(val text: String, val wpm: Int, val repeat: Boolean) : Source
     data object HandKey : Source
+    /** Tone numbers for one WSPR message, sent at the next even minute. */
+    data class Whisper(val tones: IntArray) : Source
 }

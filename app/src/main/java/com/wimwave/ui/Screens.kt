@@ -101,6 +101,8 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         }
         Dial(rig, { bands = true }, { typing = true })
         val scroll = rememberScrollState()
+        // WSPR is last in the list, so bring what it needs filled in up from below the fold.
+        LaunchedEffect(rig.program) { if (rig.program == Program.WSPR) { kotlinx.coroutines.delay(350); scroll.animateScrollTo(scroll.maxValue) } }
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(20.dp))
             val modes = rig.modes(rig.band.value)
@@ -136,7 +138,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
 
 private fun icon(p: Program) = when (p) {
     Program.TONE -> R.drawable.ic_tone; Program.MIC -> R.drawable.ic_mic; Program.FILE -> R.drawable.ic_file
-    Program.MESSAGE -> R.drawable.ic_message; Program.KEY -> R.drawable.ic_key
+    Program.MESSAGE -> R.drawable.ic_message; Program.KEY -> R.drawable.ic_key; Program.WSPR -> R.drawable.ic_wspr
 }
 
 private fun nameOf(ctx: Context, uri: Uri): String = runCatching {
@@ -152,7 +154,10 @@ private fun ProgramRow(rig: Rig, p: Program) {
             Glyph(icon(p), null, if (on) f.ink else f.quiet, 26.dp)
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
-                Text(p.title, style = Type.item, color = f.ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.title, style = Type.item, color = f.ink)
+                    if (p == Program.WSPR) Text("Experimental", style = Type.small, color = f.blue, modifier = Modifier.padding(start = 10.dp))
+                }
                 Text(p.about, style = Type.small, color = f.quiet)
             }
             if (on) Glyph(R.drawable.ic_check, null, f.blue)
@@ -190,8 +195,21 @@ private fun ProgramOptions(rig: Rig, p: Program) {
                 Toggle(rig.repeat)
             }
         }
+        Program.WSPR -> Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ShortField("Callsign", rig.callsign, 6, Modifier.weight(1f))
+                ShortField("Grid square", rig.grid, 6, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Starts at the next even minute and takes two. Play the radio into WSJT-X on a computer, set to WSPR.", style = Type.small, color = f.quiet)
+        }
     }
 }
+
+@Composable
+private fun ShortField(label: String, s: Rig.Setting<String>, most: Int, modifier: Modifier) =
+    OutlinedTextField(s.value, { t -> s.value = t.uppercase().filter { it.isLetterOrDigit() }.take(most) }, modifier, singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done))
 
 @Composable
 fun MicGain(rig: Rig) = Knob("Microphone boost", "${rig.micGain.value} dB", rig.micGain.value.toFloat(), 0f..40f, rig.micGain.changed, rig.micGain::reset) { rig.micGain.value = it.roundToInt() }
@@ -200,9 +218,9 @@ fun MicGain(rig: Rig) = Knob("Microphone boost", "${rig.micGain.value} dB", rig.
 fun Speed(rig: Rig) = Knob("Morse speed", "${rig.wpm.value} words a minute", rig.wpm.value.toFloat(), 5f..35f, rig.wpm.changed, rig.wpm::reset) { rig.wpm.value = it.roundToInt() }
 
 @Composable
-fun Toggle(s: Rig.Setting<Boolean>) {
+fun Toggle(s: Rig.Setting<Boolean>, set: (Boolean) -> Unit = { s.value = it }) {
     val f = LocalFinish.current
-    Switch(s.value, { s.value = it }, colors = SwitchDefaults.colors(checkedTrackColor = f.blue, checkedThumbColor = f.raised, uncheckedTrackColor = f.raised, uncheckedBorderColor = f.quiet, uncheckedThumbColor = f.quiet))
+    Switch(s.value, set, colors = SwitchDefaults.colors(checkedTrackColor = f.blue, checkedThumbColor = f.raised, uncheckedTrackColor = f.raised, uncheckedBorderColor = f.quiet, uncheckedThumbColor = f.quiet))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

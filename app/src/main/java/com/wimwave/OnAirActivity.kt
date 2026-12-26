@@ -47,6 +47,9 @@ class OnAirState(val job: Job) {
     var trying by mutableIntStateOf(0)
     var secondPass by mutableStateOf(false)
     var keyDown by mutableStateOf(false)
+    /** Seconds until a WSPR message starts, and seconds of it left. Null when not sending WSPR. */
+    var startsIn by mutableStateOf<Int?>(null)
+    var left by mutableStateOf<Int?>(null)
     /** The controls cover part of the signal, so while sending they step aside until the stripes are tapped. */
     var controls by mutableStateOf(true)
     val guided get() = job != Job.SEND && job != Job.BEACON
@@ -107,11 +110,23 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
         setContentView(root)
         showControls(5000)
 
-        val minutes = if (state.job == Job.SEND || state.job == Job.BEACON) rig.autoStop.value else 5
+        val minutes = if (state.job == Job.SEND || state.job == Job.BEACON) rig.autoStop.value.let { if (rig.program == Program.WSPR) maxOf(it, 10) else it } else 5
         lifecycleScope.launch {
             delay(minutes * 60_000L)
             rig.outcome = Outcome.Note("Stopped after $minutes minutes. You can change that in Settings.")
             finish()
+        }
+        if (rig.program == Program.WSPR && !state.guided) lifecycleScope.launch {
+            while (true) {
+                val w = feed?.whisper?.takeIf { state.sending }
+                val wait = w?.untilStart ?: 0.0
+                if (state.startsIn != null && wait == 0.0) showControls()
+                state.startsIn = if (wait > 0) kotlin.math.ceil(wait).toInt() else null
+                state.left = if (w != null && wait == 0.0) kotlin.math.ceil(w.left).toInt() else null
+                // Settle on the exact frequency while waiting. Once the tones start, it must not move.
+                if (wait > 1) modulator?.plan = rig.planFor(renderer?.measuredRefresh)
+                delay(250)
+            }
         }
         if (state.job == Job.MATCH) lifecycleScope.launch {
             while (true) { sweep?.let { state.trying = it.lines; state.secondPass = it.fine }; delay(120) }
@@ -155,12 +170,12 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
         state.sending = sending
     }
 
-    private fun step(dir: Int) { rig.step(dir); modulator?.plan = rig.plan }
+    private fun step(dir: Int) { rig.step(dir); modulator?.plan = rig.planFor(renderer?.measuredRefresh) }
 
     /** Starts sending, either where the beacon is being heard or at the dial's own frequency. */
     private fun send(onBeacon: Boolean) {
         if (onBeacon) rig.tuneToBeacon()
-        modulator?.plan = rig.plan
+        modulator?.plan = rig.planFor(renderer?.measuredRefresh)
         switchTo(true)
     }
 
@@ -210,7 +225,13 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
             renderer = LineRenderer(h.surface, width, height, refresh, frames, f, onProgramEnd = {
                 if (program?.sending == true) {
                     program?.sending = false
-                    runOnUiThread { state.sending = false; if (state.job == Job.SEND) finish() }
+                    runOnUiThread {
+                        state.sending = false
+                        if (state.job == Job.SEND) {
+                            if (rig.program == Program.WSPR) rig.outcome = Outcome.Note("WSPR message sent. The receiver shows it a few seconds after the two minutes end.")
+                            finish()
+                        }
+                    }
                 }
             }, onProblem = ::fail)
             if (state.job == Job.MEASURE) measure(height)

@@ -3,6 +3,12 @@
 Sends sound to a nearby radio by drawing on a phone's screen. No radio hardware is involved, and the range is a few
 centimetres.
 
+## Install
+
+**[Download Wimwave.apk](https://github.com/EvanBoyar/wimwave/releases/latest/download/Wimwave.apk)** on an Android phone, open
+it, and allow the install if asked. The link always gets the newest [release](https://github.com/EvanBoyar/wimwave/releases/latest).
+While this repository is private, it only works in a browser that is signed in to GitHub with access.
+
 ## How it works
 
 ![Stripes on the screen become voltage swings in the panel, and the outline of the swings is the sound the radio plays](docs/how-it-works.svg)
@@ -26,6 +32,15 @@ that one of those copies lands where the radio is tuned.
 That takes an exact line rate, which varies between phones. The app can measure it by playing a test pattern through the
 radio and listening with the phone's mic.
 
+## WSPR (experimental)
+
+Turn it on in Settings, under Experimental. It sends your callsign and grid square as a two-minute
+[WSPR](https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)) message, which software can pick out of a signal far too
+weak to hear. Play the radio's sound into WSJT-X, set to WSPR. On the AM band an ordinary AM radio will do. On the ham
+bands it needs a receiver in USB, and a line rate that is exactly right, since WSPR only looks at a 200 Hz slice.
+
+The message has to state a power, and the lowest it allows is 1 mW. The screen puts out far less than that.
+
 ## Layout
 
 - `dsp/` signal processing and frequency planning, no Android dependencies
@@ -43,8 +58,8 @@ to `app/build/shots`.
 ## Release
 
 Push a tag such as `v1.4`, or publish a release on GitHub with a new tag of that form. The workflow in
-`.github/workflows/release.yml` runs the tests, builds the app with the tag's version, and attaches `Wimwave-1.4.apk` to
-the release. A tag like `v1.4-beta` makes a pre-release.
+`.github/workflows/release.yml` runs the tests, builds the app with the tag's version, and attaches it to the
+release as `Wimwave.apk`. The name stays the same so that the install link does too. A tag like `v1.4-beta` makes a pre-release.
 
 Android only installs an update signed with the same key as the app it replaces. Save the key as two repository secrets,
 under Settings, Secrets and variables, Actions:

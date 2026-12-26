@@ -53,7 +53,7 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
     Column(Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 8.dp, vertical = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (state.job) {
             Job.SEND, Job.BEACON -> {
-                Text(if (state.sending) "On air" else "Beacon", style = Type.item, color = if (state.sending) f.pointer else f.lettering)
+                Text(if (state.startsIn != null) "Waiting" else if (state.sending) "On air" else "Beacon", style = Type.item, color = if (state.sending && state.startsIn == null) f.pointer else f.lettering)
                 Spacer(Modifier.height(16.dp))
                 if (state.sending) {
                     RailStep(R.drawable.ic_up, "Higher frequency") { onStep(1) }
@@ -66,7 +66,11 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
                     Spacer(Modifier.height(10.dp))
                     RailButton("Step\n${stepText(rig.step.value)}") { rig.step.value = STEPS[(STEPS.indexOf(rig.step.value) + 1) % STEPS.size] }
                     Spacer(Modifier.height(14.dp))
-                    if (rig.nudged) Text("Sent at ${rig.dialText(rig.plan.rfHz)}", style = Type.small, color = f.lettering, textAlign = TextAlign.Center)
+                    val clock = state.startsIn ?: state.left
+                    if (clock != null) {
+                        Text(if (state.startsIn != null) "Starts in" else "Left", style = Type.small, color = f.quiet)
+                        Text("%d:%02d".format(clock / 60, clock % 60), style = Type.heading, color = f.lettering)
+                    } else if (rig.nudged) Text("Sent at ${rig.dialText(rig.plan.rfHz)}", style = Type.small, color = f.lettering, textAlign = TextAlign.Center)
                     else Text(if (rig.program == Program.KEY) "Hold the stripes to key. Tap with two fingers for controls." else "Volume keys tune too", style = Type.small,
                         color = if (state.keyDown) f.pointer else f.quiet, textAlign = TextAlign.Center)
                 } else Text("Listen at ${rig.beaconSpots.joinToString(", ") { (it / 1000).roundToInt().toString() }} kHz", style = Type.small, color = f.quiet, textAlign = TextAlign.Center)
@@ -120,7 +124,7 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
 }
 
 private fun short(p: Program) = when (p) {
-    Program.TONE -> "tone"; Program.MIC -> "voice"; Program.FILE -> "file"; Program.MESSAGE -> "message"; Program.KEY -> "Morse"
+    Program.TONE -> "tone"; Program.MIC -> "voice"; Program.FILE -> "file"; Program.MESSAGE -> "message"; Program.KEY -> "Morse"; Program.WSPR -> "WSPR"
 }
 
 @Composable

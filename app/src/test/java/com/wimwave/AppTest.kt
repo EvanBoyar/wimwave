@@ -99,6 +99,20 @@ class AppTest {
         ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertFalse(Mode.FM in rig.modes(rig.band.value))
     }
 
+    @Test fun wspr() {
+        tap("Get started"); tap("Open the dial"); assertFalse(Program.WSPR in rig.programs)
+        rule.onNodeWithContentDescription("Settings").performClick(); ui { rig.useWspr(true) }
+        rule.onNodeWithText("Grid square").performScrollTo(); shot("light-e-settings"); rule.onNodeWithContentDescription("Back").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("WSPR").performScrollTo(); tap("WSPR"); assertEquals(Program.WSPR, rig.program); assertEquals(Mode.AM, rig.mode.value); rule.onNodeWithText("Transmit").assertIsNotEnabled()
+        ui { rig.callsign.value = "K1ABC"; rig.grid.value = "FN42" }; assertNull(rig.blocked); assertTrue(rig.source() is com.wimwave.audio.Source.Whisper); rule.mainClock.advanceTimeBy(1500); rule.onNodeWithText("Callsign").assertIsDisplayed(); shot("light-e-am")
+        fun band(n: String) = ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == n }) }
+        band("30 m"); assertEquals(Mode.USB, rig.mode.value); assertEquals("10138.7", rig.dialText()); assertEquals(Program.WSPR, rig.program); assertFalse(rig.nudged)
+        band("40 m"); assertEquals("7038.6", rig.dialText()); shot("light-e-40m")
+        // Other modes and sounds go back to the band's ordinary rules.
+        ui { rig.pickMode(Mode.LSB) }; assertNotEquals(Program.WSPR, rig.program); assertTrue(rig.dial.value > 7125e3)
+        band("30 m"); ui { rig.choose(Program.WSPR) }; assertEquals("10138.7", rig.dialText()); ui { rig.useWspr(false) }; assertEquals(Mode.CW, rig.mode.value); assertTrue(rig.program.cw)
+    }
+
     @Test fun stepKeysOnTheDial() {
         tap("Get started"); tap("Open the dial"); ui { rig.tune(1030e3) }; shot("light-c-1030")
         tap("0.1 kHz"); rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle(); assertEquals("1030.1", rig.dialText()); shot("light-c-fine")
@@ -156,6 +170,7 @@ class RailTest {
     }
     @Test fun send() = rail("send", Job.SEND)
     @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
+    @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.useWspr(true); r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
     @Test fun hidden() = rail("hidden", Job.SEND) { _, s -> s.controls = false }
     @Test fun keysStayPut() {
         rail("40m", Job.SEND) { r, _ -> r.enter(7195.0); r.pickMode(Mode.LSB) }
