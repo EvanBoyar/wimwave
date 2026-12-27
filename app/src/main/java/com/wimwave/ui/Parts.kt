@@ -109,6 +109,24 @@ fun <T> Keys(items: List<T>, selected: T, label: (T) -> String, modifier: Modifi
     }
 }
 
+/** Tabs, joined to whatever sits above them. The open one is underlined. */
+@Composable
+fun <T> Tabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val f = LocalFinish.current
+    Column {
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            items.forEach { item ->
+                val on = item == selected
+                Column(Modifier.weight(1f).selectable(on, role = Role.Tab) { onSelect(item) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.heightIn(min = 53.dp), contentAlignment = Alignment.Center) { Text(label(item), style = Type.button, color = if (on) f.ink else f.quiet) }
+                    Box(Modifier.fillMaxWidth().height(3.dp).background(if (on) f.blue else Color.Transparent))
+                }
+            }
+        }
+        HorizontalDivider(color = f.line)
+    }
+}
+
 /** A slider with its name, its value, and a way back to the default that appears only when it has been moved. */
 @Composable
 fun Knob(name: String, value: String, position: Float, range: ClosedFloatingPointRange<Float>, changed: Boolean, onReset: () -> Unit, onChange: (Float) -> Unit) {

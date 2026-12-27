@@ -33,6 +33,8 @@ radio and listening with the phone's mic.
 
 ## Text and pictures
 
+These, and WSPR, are in the app's Digital tab.
+
 - **Text** goes out as [RTTY](https://en.wikipedia.org/wiki/Radioteletype), 45.45 baud with 170 Hz shift. Play the radio's
   sound into a decoder such as [fldigi](http://www.w1hkj.com/). Mark is the lower tone, 2125 Hz, so some decoders need
   their reverse setting on.
@@ -42,7 +44,7 @@ radio and listening with the phone's mic.
 
 ## WSPR (experimental)
 
-Turn it on in Settings, under Experimental. It sends your callsign and grid square as a two-minute
+Set your callsign and grid square in Settings. The app sends them as a two-minute
 [WSPR](https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)) message, which software can pick out of a signal far too
 weak to hear. Play the radio's sound into WSJT-X, set to WSPR. On the AM band an ordinary AM radio will do. On the ham
 bands it needs a receiver in USB, and a line rate that is exactly right, since WSPR only looks at a 200 Hz slice.

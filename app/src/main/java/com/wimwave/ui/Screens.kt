@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wimwave.Job
@@ -44,6 +45,7 @@ import com.wimwave.Outcome
 import com.wimwave.Program
 import com.wimwave.R
 import com.wimwave.Rig
+import com.wimwave.Tab
 import com.wimwave.dsp.Band
 import com.wimwave.dsp.Bands
 import com.wimwave.dsp.Mode
@@ -98,6 +100,7 @@ fun Wimwave(rig: Rig) {
 private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -> Unit, onSettings: () -> Unit) {
     val f = LocalFinish.current
     var bands by remember { mutableStateOf(false) }
+    var modes by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     val mic = rememberMic { say("The microphone is off for this app. Allow it in your phone's settings, or choose something else to send.") }
     fun start(job: Job) { clearNote(); if (rig.needsMic) mic { rig.start(job) } else rig.start(job) }
@@ -107,23 +110,15 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
             Text("Wimwave", style = Type.heading, color = f.ink, modifier = Modifier.weight(1f).semantics { heading() })
             IconTap(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
-        Dial(rig, { bands = true }, { typing = true })
-        val scroll = rememberScrollState()
+        Dial(rig, { bands = true }, { modes = true }, { typing = true })
+        Tabs(Tab.entries, rig.tab, { it.title }) { rig.pickTab(it) }
+        val scroll = key(rig.tab) { rememberScrollState() }
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 24.dp)) {
-            Spacer(Modifier.height(20.dp))
-            val modes = rig.modes(rig.band.value)
-            Keys(modes, rig.mode.value, { it.name }) { rig.pickMode(it) }
-            if (rig.mode.value != Mode.AM) {
-                Spacer(Modifier.height(10.dp))
-                Text(if (rig.mode.value == Mode.FM) "This is narrow FM, the ham kind. Use a ham receiver set to FM." else "An ordinary AM radio can't play ${rig.mode.value.name}. Use a ham or shortwave receiver.", style = Type.small, color = f.quiet)
-            }
-            Spacer(Modifier.height(24.dp))
-            Text("What to send", style = Type.heading, color = f.ink, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(4.dp))
             Column(Modifier.selectableGroup()) {
-                rig.programs.forEachIndexed { i, p ->
+                Program.entries.filter { it.tab == rig.tab }.forEachIndexed { i, p ->
                     if (i > 0) HorizontalDivider(color = f.line)
-                    ProgramRow(rig, p)
+                    key(p) { ProgramRow(rig, p) }
                 }
             }
             if (note != null) { Spacer(Modifier.height(12.dp)); Note(note, action = "OK", onAction = clearNote) }
@@ -131,7 +126,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         }
         HorizontalDivider(color = if (scroll.canScrollForward) f.line else f.faceplate)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 16.dp)) {
-            Text(rig.blocked ?: "Lay your radio flat on the screen", style = Type.small, color = f.quiet, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
+            Text(rig.blocked ?: rig.radioTip, style = Type.small, color = f.quiet, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 QuietButton("Beacon") { start(Job.BEACON) }
                 BigButton("Transmit", Modifier.weight(1f), enabled = rig.blocked == null) { start(Job.SEND) }
@@ -139,6 +134,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         }
     }
     if (bands) BandSheet(rig) { bands = false }
+    if (modes) ModeSheet(rig) { modes = false }
     if (typing) TypeFrequency(rig) { typing = false }
 }
 
@@ -213,7 +209,7 @@ private fun ProgramOptions(rig: Rig, p: Program) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
             Spacer(Modifier.height(8.dp))
             val seconds = remember(rig.text.value) { Rtty.tones(rig.text.value).seconds.roundToInt() }
-            Text("Takes ${if (seconds < 100) "$seconds seconds" else "${(seconds / 60.0).roundToInt()} minutes"} and prints in capitals. Play the radio into an RTTY decoder such as fldigi. If it prints nonsense, turn on the decoder's reverse setting.", style = Type.small, color = f.quiet)
+            Text("Takes ${if (seconds < 100) "$seconds seconds" else "${(seconds / 60.0).roundToInt()} minutes"} and prints in capitals. To read it, play the radio into an RTTY decoder such as fldigi. If it prints nonsense, turn on the decoder's reverse setting.", style = Type.small, color = f.quiet)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Repeat until stopped", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
                 Toggle(rig.repeat)
@@ -224,7 +220,9 @@ private fun ProgramOptions(rig: Rig, p: Program) {
             val open = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             rig.pictureProblem?.let { Text(it, style = Type.small, color = f.red) }
             val shown = rig.picture
-            if (shown == null) QuietButton(if (rig.pictureLoading) "Opening" else "Choose picture", Modifier.offset(x = (-12).dp), onClick = open)
+            if (shown == null) Row(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(8.dp)).background(f.raised).clickable(role = Role.Button, onClick = open), Arrangement.Center, Alignment.CenterVertically) {
+                Text(if (rig.pictureLoading) "Opening" else "Choose a picture", style = Type.item, color = f.blue)
+            }
             else {
                 Image(remember(shown) { shown.asImageBitmap() }, "Your picture as it will be sent", Modifier.fillMaxWidth().aspectRatio(4f / 3).clip(RoundedCornerShape(8.dp)))
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -233,23 +231,50 @@ private fun ProgramOptions(rig: Rig, p: Program) {
                 }
                 QuietButton("Change picture", Modifier.offset(x = (-12).dp), onClick = open)
             }
-            Text("Takes 37 seconds. Play the radio to the Robot36 app on another phone.", style = Type.small, color = f.quiet)
+            Spacer(Modifier.height(if (shown == null) 10.dp else 0.dp))
+            Text("Takes 37 seconds. To see it, play the radio to the Robot36 app on another phone.", style = Type.small, color = f.quiet)
         }
         Program.WSPR -> Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ShortField("Callsign", rig.callsign, 6, Modifier.weight(1f))
-                ShortField("Grid square", rig.grid, 6, Modifier.weight(1f))
+            var editing by remember { mutableStateOf(false) }
+            val call = rig.callsign.value; val grid = rig.grid.value
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (call.isEmpty() || grid.isEmpty()) "Needs your callsign and grid square" else "From $call in $grid", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
+                QuietButton(if (call.isEmpty() || grid.isEmpty()) "Add" else "Change") { editing = true }
             }
-            Spacer(Modifier.height(8.dp))
-            Text("Starts at the next even minute and takes two. Play the radio into WSJT-X on a computer, set to WSPR.", style = Type.small, color = f.quiet)
+            Text("Starts at the next even minute and takes two. To read it, play the radio into WSJT-X on a computer, set to WSPR.", style = Type.small, color = f.quiet)
+            if (editing) StationBox(rig) { editing = false }
         }
     }
 }
 
+/** Asks for the callsign and grid square together, since WSPR needs both. */
 @Composable
-private fun ShortField(label: String, s: Rig.Setting<String>, most: Int, modifier: Modifier) =
-    OutlinedTextField(s.value, { t -> s.value = t.uppercase().filter { it.isLetterOrDigit() }.take(most) }, modifier, singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done))
+fun StationBox(rig: Rig, close: () -> Unit) {
+    val f = LocalFinish.current
+    var call by remember { mutableStateOf(rig.callsign.value) }
+    var grid by remember { mutableStateOf(rig.grid.value) }
+    var wrong by remember { mutableStateOf<String?>(null) }
+    val save = { wrong = rig.setStation(call, grid); if (wrong == null) close() }
+    AlertDialog(close, containerColor = f.raised, titleContentColor = f.ink, textContentColor = f.quiet, title = { Text("Your station", style = Type.heading) },
+        text = { StationFields(call, { call = it; wrong = null }, grid, { grid = it; wrong = null }, wrong, save) },
+        confirmButton = { QuietButton("Save", onClick = save) }, dismissButton = { QuietButton("Cancel", onClick = close) })
+}
+
+@Composable
+internal fun StationFields(call: String, setCall: (String) -> Unit, grid: String, setGrid: (String) -> Unit, wrong: String?, done: () -> Unit) {
+    val f = LocalFinish.current
+    Column {
+        ShortField("Callsign", call, setCall, done)
+        Spacer(Modifier.height(10.dp))
+        ShortField("Grid square", grid, setGrid, done)
+        Text(wrong ?: "A grid square is a rough location, such as FN42.", style = Type.small, color = if (wrong != null) f.red else f.quiet, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun ShortField(label: String, value: String, set: (String) -> Unit, done: () -> Unit) =
+    OutlinedTextField(value, { t -> set(t.uppercase().filter { it.isLetterOrDigit() }.take(6)) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { done() })
 
 @Composable
 fun MicGain(rig: Rig) = Knob("Microphone boost", "${rig.micGain.value} dB", rig.micGain.value.toFloat(), 0f..40f, rig.micGain.changed, rig.micGain::reset) { rig.micGain.value = it.roundToInt() }
@@ -274,6 +299,35 @@ private fun BandSheet(rig: Rig, close: () -> Unit) {
             Bands.all.forEach { b -> BandRow(rig, b) { rig.pickBand(b); close() } }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSheet(rig: Rig, close: () -> Unit) {
+    val f = LocalFinish.current
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), containerColor = f.raised, contentColor = f.ink) {
+        Column(Modifier.padding(horizontal = 24.dp).navigationBarsPadding()) {
+            Text("Radio mode", style = Type.heading)
+            Text("Pick the one your radio is set to.", style = Type.small, color = f.quiet, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            rig.modes().forEach { m -> ModeRow(m, m == rig.mode.value) { rig.pickMode(m); close() } }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+internal fun ModeRow(m: Mode, on: Boolean, onClick: () -> Unit) {
+    val f = LocalFinish.current
+    Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(m.name, style = Type.item, color = f.ink, modifier = Modifier.width(64.dp))
+        Text(when (m) {
+            Mode.AM -> "Works with any AM radio"
+            Mode.FM -> "Ham receivers. This is narrow FM"
+            Mode.CW -> "Ham and shortwave receivers"
+            Mode.USB, Mode.LSB -> "Ham and shortwave receivers"
+        }, style = Type.small, color = f.quiet, modifier = Modifier.weight(1f))
+        Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterEnd) { if (on) Glyph(R.drawable.ic_check, null, f.blue) }
     }
 }
 

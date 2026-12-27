@@ -102,7 +102,9 @@ data class Band(val name: String, val lo: Double, val hi: Double, val phoneLo: D
         if (data != null && !broadcast) (if (mode == data.mode) lo..hi else null) else if (mode == Mode.FM) fm else if (mode.phone) (if (phoneLo != null && phoneHi != null) phoneLo..phoneHi else null) else lo..hi
 
     /** The usual way to use the band. */
-    val usualMode: Mode get() = if (broadcast) Mode.AM else if (phoneLo == null || hi < 1000e3) Mode.CW else if (lo in 1700e3..5000e3 || lo in 7000e3..9000e3) Mode.LSB else Mode.USB
+    val usualMode: Mode get() = if (broadcast) Mode.AM else if (phoneLo == null || hi < 1000e3) Mode.CW else voiceMode
+    /** The sideband hams use for voice here. */
+    val voiceMode: Mode get() = if (broadcast) Mode.AM else if (lo in 1700e3..5000e3 || lo in 7000e3..9000e3) Mode.LSB else Mode.USB
 
     /** Lowest and highest dial settings that keep the whole signal inside the band. */
     fun range(mode: Mode, data: Data? = null): ClosedFloatingPointRange<Double>? {
@@ -110,6 +112,9 @@ data class Band(val name: String, val lo: Double, val hi: Double, val phoneLo: D
         val o = Bands.occupied(0.0, mode, data)
         return s.start - o.start..s.endInclusive - o.endInclusive
     }
+
+    /** Whether a mode has any room here at all. */
+    fun allows(mode: Mode, data: Data? = null) = range(mode, data)?.let { it.start <= it.endInclusive } == true
 
     fun fits(hz: Double, mode: Mode, data: Data? = null): Boolean {
         val s = segment(mode, data) ?: return false

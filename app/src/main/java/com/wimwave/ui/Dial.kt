@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wimwave.R
@@ -51,20 +52,17 @@ fun strengthWord(db: Double) = when {
 
 /** The lit dial. Drag the scale under the red pointer. The bright ridge shows where the screen sends best. */
 @Composable
-fun Dial(rig: Rig, onBand: () -> Unit, onType: () -> Unit) {
+fun Dial(rig: Rig, onBand: () -> Unit, onMode: () -> Unit, onType: () -> Unit) {
     val f = LocalFinish.current
     // One lamp behind the whole glass, centred low where the pointer meets the scale.
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(f.glassTop, f.glassBottom))).drawBehind {
         drawRect(Brush.radialGradient(listOf(f.glow.copy(alpha = 0.78f), f.glow.copy(alpha = 0.22f), f.glow.copy(alpha = 0f)), Offset(size.width / 2, size.height * 0.8f), size.width * 0.72f))
     }) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clickable(onClickLabel = "Change band", role = Role.Button, onClick = onBand).heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(rig.band.value.name, style = Type.item, color = f.lettering)
-                    Spacer(Modifier.width(6.dp))
-                    Glyph(R.drawable.ic_down, null, f.lettering, 18.dp)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(strengthWord(Planner.strengthDb(rig.plan.rfHz, rig.lineRate)).let { if (rig.nudged) it.removeSuffix(" signal") + ", sent at ${rig.dialText(rig.plan.rfHz)}" else it }, style = Type.small, color = f.lettering.copy(alpha = 0.85f))
+                Pick(rig.band.value.name, "Change band", onBand)
+                Pick(rig.mode.value.name, "Change the radio's mode", onMode.takeIf { rig.modes().size > 1 })
+                Spacer(Modifier.width(8.dp))
+                Text(strengthWord(Planner.strengthDb(rig.plan.rfHz, rig.lineRate)).let { if (rig.nudged) it.removeSuffix(" signal") + ", sent at ${rig.dialText(rig.plan.rfHz)}" else it }, style = Type.small, color = f.lettering.copy(alpha = 0.85f), textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 StepKey(R.drawable.ic_minus, "Lower frequency") { rig.step(-1) }
@@ -88,6 +86,16 @@ fun Dial(rig: Rig, onBand: () -> Unit, onType: () -> Unit) {
                     }
                 }
             }
+    }
+}
+
+/** A setting on the glass that opens a list. Without [onClick] there is only one choice, so it just says what it is. */
+@Composable
+private fun Pick(text: String, label: String, onClick: (() -> Unit)?) {
+    val f = LocalFinish.current
+    Row((if (onClick != null) Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick) else Modifier).heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = Type.item, color = f.lettering, maxLines = 1)
+        if (onClick != null) { Spacer(Modifier.width(5.dp)); Glyph(R.drawable.ic_down, null, f.lettering, 18.dp) }
     }
 }
 

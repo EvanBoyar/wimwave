@@ -1,6 +1,7 @@
 package com.wimwave
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,8 @@ class AppTest {
     private val rig get() = (rule.activity.application as WimwaveApp).rig
     private fun ui(b: () -> Unit) { rule.runOnUiThread(b); rule.waitForIdle() }
     private fun shot(n: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/shots/$n.png") }
+    /** The newest window: a sheet or dialog, when one is open. */
+    private fun shotTop(n: String) { val all = rule.onAllNodes(isRoot()); all[all.fetchSemanticsNodes().size - 1].captureRoboImage("build/shots/$n.png") }
     private fun tap(t: String) { rule.onNodeWithText(t).performClick(); rule.waitForIdle() }
     private fun opened() = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
 
@@ -54,7 +57,7 @@ class AppTest {
         tap("Open the dial"); assertTrue(rig.welcomed.value); shot("$theme-3-main")
         assertEquals(294000.0, rig.lineRate, 0.01); assertEquals(1000e3, rig.plan.rfHz, 0.5)
         tap("Audio file"); shot("$theme-4-file"); rule.onNodeWithText("Transmit").assertIsNotEnabled()
-        tap("CW"); shot("$theme-5-cw"); tap("AM")
+        tap("Morse"); shot("$theme-5-cw"); tap("Digital"); shot("$theme-5b-digital"); tap("Sound"); assertEquals(Program.FILE, rig.program)
         rule.onNodeWithContentDescription("Settings").performClick()
         ui { rig.wpm.value = 25; rig.micGain.value = 12; rig.beaconFirst.value = true }; shot("$theme-6-settings")
         tap("Measure it"); shot("$theme-7-find")
@@ -94,18 +97,17 @@ class AppTest {
     }
 
     @Test fun fmOnTheDial() {
-        tap("Get started"); tap("Open the dial"); tap("FM"); assertEquals(Mode.FM, rig.mode.value); assertEquals(1000e3, rig.plan.rfHz, 0.5); shot("light-d-fm")
+        tap("Get started"); tap("Open the dial"); tap("AM"); rule.waitForIdle(); shotTop("light-d-modes"); rule.onNodeWithText("Ham receivers. This is narrow FM").performClick(); rule.waitForIdle(); assertEquals(Mode.FM, rig.mode.value); assertEquals(1000e3, rig.plan.rfHz, 0.5); shot("light-d-fm")
         ui { assertNull(rig.enter(29600.0)) }; assertEquals("10 m", rig.band.value.name); assertEquals(Mode.FM, rig.mode.value); shot("light-d-fm10")
-        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertFalse(Mode.FM in rig.modes(rig.band.value))
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertFalse(Mode.FM in rig.modes()); assertEquals(Mode.LSB, rig.mode.value)
     }
 
     @Test fun textAndPictures() {
-        tap("Get started"); tap("Open the dial"); tap("Text"); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
+        tap("Get started"); tap("Open the dial"); tap("Digital"); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
         assertEquals(Program.TEXT, rig.program); assertEquals(Mode.AM, rig.mode.value); assertNull(rig.blocked); rule.onNodeWithText("Text to send").assertIsDisplayed(); shot("light-f-text")
         ui { rig.text.value = "\u263A" }; assertNotNull(rig.blocked); ui { rig.text.reset() }
-        fun band(n: String) = ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == n }) }
         band("20 m"); assertEquals(Mode.LSB, rig.mode.value); assertEquals("14088", rig.dialText()); assertEquals(Program.TEXT, rig.program)
-        band("AM broadcast"); ui { rig.pickMode(Mode.FM) }; assertEquals(Program.TEXT, rig.program); ui { rig.pickMode(Mode.CW) }; assertTrue(rig.program.cw); ui { rig.pickMode(Mode.AM) }
+        assertEquals(listOf(Mode.LSB), rig.modes()); band("AM broadcast"); ui { rig.pickMode(Mode.FM) }; assertEquals(Program.TEXT, rig.program); ui { rig.pickMode(Mode.AM) }
         rule.onNodeWithText("Picture").performScrollTo(); tap("Picture"); assertEquals("Choose a picture first", rig.blocked)
         // A tall picture: filled, then with bars.
         val f = java.io.File(rule.activity.cacheDir, "p.png"); val b = android.graphics.Bitmap.createBitmap(900, 1600, android.graphics.Bitmap.Config.ARGB_8888)
@@ -119,18 +121,32 @@ class AppTest {
         if (rig.picture != null) { assertNull(rig.blocked); rule.onNodeWithText("Picture").performScrollTo(); rule.onNodeWithText("Change picture").performScrollTo(); shot("light-f-picture") }
     }
 
+    private fun band(n: String) = ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == n }) }
+
     @Test fun wspr() {
-        tap("Get started"); tap("Open the dial"); assertFalse(Program.WSPR in rig.programs)
-        rule.onNodeWithContentDescription("Settings").performClick(); ui { rig.useWspr(true) }
-        rule.onNodeWithText("Grid square").performScrollTo(); shot("light-e-settings"); rule.onNodeWithContentDescription("Back").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("WSPR").performScrollTo(); tap("WSPR"); assertEquals(Program.WSPR, rig.program); assertEquals(Mode.AM, rig.mode.value); rule.onNodeWithText("Transmit").assertIsNotEnabled()
-        ui { rig.callsign.value = "K1ABC"; rig.grid.value = "FN42" }; assertNull(rig.blocked); assertTrue(rig.source() is com.wimwave.audio.Source.Whisper); rule.mainClock.advanceTimeBy(1500); rule.onNodeWithText("Callsign").assertIsDisplayed(); shot("light-e-am")
-        fun band(n: String) = ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == n }) }
+        tap("Get started"); tap("Open the dial"); tap("Digital"); tap("WSPR"); assertEquals(Mode.AM, rig.mode.value); assertEquals("Add your callsign first", rig.blocked); rule.onNodeWithText("Transmit").assertIsNotEnabled()
+        rule.mainClock.advanceTimeBy(1500); 
+        rule.onNodeWithText("Add").assertIsDisplayed()
+        ui { assertNotNull(rig.setStation("HELLO", "FN42")); assertNotNull(rig.setStation("K1ABC", "ZZ99")); assertEquals("", rig.callsign.value); assertNull(rig.setStation("k1abc ", "fn42")) }
+        assertNull(rig.blocked); assertTrue(rig.source() is com.wimwave.audio.Source.Whisper); rule.onNodeWithText("From K1ABC in FN42").assertIsDisplayed(); shot("light-e-am")
         band("30 m"); assertEquals(Mode.USB, rig.mode.value); assertEquals("10138.7", rig.dialText()); assertEquals(Program.WSPR, rig.program); assertFalse(rig.nudged)
         band("40 m"); assertEquals("7038.6", rig.dialText()); shot("light-e-40m")
-        // Other modes and sounds go back to the band's ordinary rules.
-        ui { rig.pickMode(Mode.LSB) }; assertNotEquals(Program.WSPR, rig.program); assertTrue(rig.dial.value > 7125e3)
-        band("30 m"); ui { rig.choose(Program.WSPR) }; assertEquals("10138.7", rig.dialText()); ui { rig.useWspr(false) }; assertEquals(Mode.CW, rig.mode.value); assertTrue(rig.program.cw)
+        rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); shot("light-e-settings")
+        rule.onNodeWithContentDescription("Reset Callsign").performClick(); rule.waitForIdle(); assertEquals("", rig.callsign.value); assertEquals("FN42", rig.grid.value)
+    }
+
+    /** Each tab keeps its own place, and nothing in one can leave another in a state that makes no sense. */
+    @Test fun tabsKeepTheirPlace() {
+        // The AM band has one dial. Whatever is tuned in stays tuned in.
+        ui { rig.tune(1240e3); rig.pickTab(Tab.DIGITAL) }; assertEquals("1240", rig.dialText()); assertEquals(Mode.AM, rig.mode.value)
+        ui { rig.pickTab(Tab.MORSE) }; assertEquals("1240", rig.dialText()); assertEquals(Mode.CW, rig.mode.value); ui { rig.pickTab(Tab.SOUND) }; assertEquals(Mode.AM, rig.mode.value); assertEquals("1240", rig.dialText())
+        band("20 m"); assertEquals(Mode.USB, rig.mode.value); ui { rig.tune(14230e3); rig.choose(Program.MIC); rig.pickTab(Tab.DIGITAL) }
+        assertEquals(Program.TEXT, rig.program); assertEquals(Mode.LSB, rig.mode.value); assertEquals("14088", rig.dialText())
+        ui { rig.pickTab(Tab.SOUND) }; assertEquals(Program.MIC, rig.program); assertEquals(Mode.USB, rig.mode.value); assertEquals("14230", rig.dialText())
+        band("30 m"); assertNotNull(rig.blocked); assertTrue(rig.modes().isEmpty()); ui { rig.pickTab(Tab.MORSE) }; assertNull(rig.blocked)
+        ui { rig.pickTab(Tab.SOUND); assertTrue(rig.enter(7050.0)!!.contains("7128 to 7300")); assertTrue(rig.enter(10120.0)!!.contains("30 m")); assertNull(rig.enter(7200.0)) }; assertEquals(Mode.LSB, rig.mode.value)
+        for (b in com.wimwave.dsp.Bands.all) for (t in Tab.entries) for (p in Program.entries.filter { it.tab == t }) { ui { rig.pickBand(b); rig.pickTab(t); rig.choose(p) }
+            if (rig.modes().isEmpty()) assertNotNull(rig.blocked) else { assertTrue("${b.name} $p", rig.mode.value in rig.modes()); assertTrue("${b.name} $p ${rig.dial.value}", b.fits(rig.dial.value, rig.mode.value, p.data)) } }
     }
 
     @Test fun stepKeysOnTheDial() {
@@ -189,8 +205,10 @@ class RailTest {
         rule.onRoot().captureRoboImage("build/shots/rail-$name.png")
     }
     @Test fun send() = rail("send", Job.SEND)
+    /** The fields from the station dialog, which the test tools can't photograph while the dialog itself is open. */
+    @Test fun station() { rule.setContent { WimwaveTheme(dark = false) { Box(Modifier.background(com.wimwave.ui.LocalFinish.current.raised).padding(24.dp)) { com.wimwave.ui.StationFields("K1ABC", {}, "ZZ99", {}, "That grid square doesn't look right. It should be like FN42.", {}) } } }; rule.onRoot().captureRoboImage("build/shots/station.png") }
     @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
-    @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.useWspr(true); r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
+    @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
     @Test fun pictureSending() = rail("picture", Job.SEND) { r, st -> r.choose(Program.PICTURE); st.left = 28 }
     @Test fun hidden() = rail("hidden", Job.SEND) { _, s -> s.controls = false }
     @Test fun keysStayPut() {

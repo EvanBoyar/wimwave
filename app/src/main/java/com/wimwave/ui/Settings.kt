@@ -21,12 +21,19 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
     val f = LocalFinish.current
     var confirm by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
+    var station by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(60.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTap(R.drawable.ic_back, "Back", onClick = onBack)
             Text("Settings", style = Type.heading, color = f.ink, modifier = Modifier.padding(start = 8.dp).semantics { heading() })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+            Group("Your station")
+            Item("Callsign", rig.callsign.value.ifBlank { "Not set" }, rig.callsign.changed, rig.callsign::reset) { QuietButton(if (rig.callsign.changed) "Change" else "Add") { station = true } }
+            HorizontalDivider(color = f.line)
+            Item("Grid square", rig.grid.value.ifBlank { "Not set" }, rig.grid.changed, rig.grid::reset) { QuietButton(if (rig.grid.changed) "Change" else "Add") { station = true } }
+            Text("WSPR sends these. Nothing else uses them.", style = Type.small, color = f.quiet)
+
             Group("Dial")
             Item("Frequency", "${rig.dialText()} kHz ${rig.mode.value.name}, ${rig.band.value.name}",
                 rig.dial.changed || rig.band.changed || rig.mode.changed, rig::resetDial)
@@ -42,13 +49,12 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
 
             Group("Sound")
             MicGain(rig)
-            Spacer(Modifier.height(8.dp))
+
+            Group("Morse")
             Speed(rig)
             Item("Morse message", rig.message.value.ifBlank { "Empty" }, rig.message.changed, rig.message::reset)
-            HorizontalDivider(color = f.line)
-            Item("Repeat messages", "Keeps sending text or Morse until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
 
-            HorizontalDivider(color = f.line)
+            Group("Digital")
             Item("Text", rig.text.value.ifBlank { "Empty" }, rig.text.changed, rig.text::reset)
             HorizontalDivider(color = f.line)
             Item("Show the whole picture", "Adds black bars where the shape doesn't fit", rig.wholePicture.changed, { rig.showWhole(false) }) { Toggle(rig.wholePicture, rig::showWhole) }
@@ -56,17 +62,10 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Group("Transmitting")
             Item("Start with the beacon", "Find it by ear first, then switch to your sound", rig.beaconFirst.changed, rig.beaconFirst::reset) { Toggle(rig.beaconFirst) }
             HorizontalDivider(color = f.line)
+            Item("Repeat messages", "Keeps sending text or Morse until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
+            HorizontalDivider(color = f.line)
             Item("Stop automatically", "Rests the screen if you forget", rig.autoStop.changed, rig.autoStop::reset)
             Keys(listOf(3, 10, 30), rig.autoStop.value, { "$it min" }) { rig.autoStop.value = it }
-
-            Group("Experimental")
-            Item("WSPR", "Adds it to the things you can send. It gets through when a signal is too weak to hear.", rig.wspr.changed, { rig.useWspr(false) }) { Toggle(rig.wspr) { rig.useWspr(it) } }
-            if (rig.wspr.value) {
-                HorizontalDivider(color = f.line)
-                Item("Callsign", rig.callsign.value.ifBlank { "Not set" }, rig.callsign.changed, rig.callsign::reset)
-                HorizontalDivider(color = f.line)
-                Item("Grid square", rig.grid.value.ifBlank { "Not set" }, rig.grid.changed, rig.grid::reset)
-            }
 
             Spacer(Modifier.height(32.dp))
             QuietButton("Reset all settings", Modifier.offset(x = (-12).dp)) { confirm = true }
@@ -76,6 +75,7 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
     if (typing) NumberBox("Line rate", "Lines a second", "Set", { typing = false }, "Expected for this phone: ${"%,d".format(rig.expectedRate.roundToInt())}") { v ->
         if (v == null) "Enter a number, such as ${"%,d".format(rig.expectedRate.roundToInt())}." else rig.enterRate(v)
     }
+    if (station) StationBox(rig) { station = false }
     if (confirm) AlertDialog({ confirm = false }, containerColor = f.raised, titleContentColor = f.ink, textContentColor = f.quiet,
         title = { Text("Reset all settings?", style = Type.heading) },
         text = { Text("Everything goes back to how it was when you installed the app, including the line rate.", style = Type.small) },
