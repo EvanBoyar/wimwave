@@ -121,14 +121,32 @@ class Rig(private val app: Application) {
     val tab: Tab get() = program.tab
     private val data get() = program.data
 
-    /** The ways a radio can be set for [p] on [b]. Empty when it isn't allowed there. */
-    fun modes(p: Program = program, b: Band = band.value): List<Mode> = when {
-        p.tab == Tab.MORSE -> listOf(Mode.CW)
-        p.data != null && !b.broadcast -> listOf(p.data.mode)
-        else -> listOf(Mode.AM, Mode.USB, Mode.LSB, Mode.FM).filter { p.data == null || it in p.data.onAmBand }
-    }.filter { b.allows(it, p.data) }
+    /** The ways a radio can be set for what is being sent. */
+    val modes: List<Mode> get() = if (tab == Tab.MORSE) listOf(Mode.CW) else listOf(Mode.AM, Mode.USB, Mode.LSB, Mode.FM)
 
-    private fun usualMode(b: Band) = if (tab == Tab.MORSE) Mode.CW else if (b.broadcast) Mode.AM else data?.mode ?: b.voiceMode
+    /** Where hams usually meet on a band for this kind of signal, if there is an agreed place. */
+    private fun spot(p: Program, b: Band): Double? = when (p) { Program.WSPR -> b.wspr; Program.TEXT -> b.rtty; Program.PICTURE -> b.sstv; else -> null }
+
+    /** A place to jump to, with everything set as it usually is there. */
+    class Preset(val band: Band, val mode: Mode, val hz: Double)
+
+    /** The agreed places for [p], after the AM band, which any radio can hear. Empty when there are none. */
+    fun presets(p: Program): List<Preset> {
+        val spots = Bands.all.mapNotNull { b -> spot(p, b)?.let { Preset(b, p.data?.mode ?: b.voiceMode, it) } }
+        if (spots.isEmpty()) return spots
+        val am = Bands.all[0]
+        return listOf(Preset(am, Mode.AM, if (am.name == band.value.name && dial.value in am) dial.value else Bands.best(am, Mode.AM, lineRate) ?: 1000e3)) + spots
+    }
+
+    fun isAt(p: Preset) = band.value == p.band && mode.value == p.mode && abs(dial.value - p.hz) < 1
+
+    fun use(p: Preset) {
+        places.clear()
+        band.value = p.band; mode.value = p.mode; dial.value = p.hz
+        step.value = if (p.band.broadcast) 100 else 10
+    }
+
+    fun usualMode(b: Band = band.value) = if (tab == Tab.MORSE) Mode.CW else if (b.broadcast) Mode.AM else data?.mode ?: b.voiceMode
 
     fun pickTab(t: Tab) {
         if (t == tab) return
@@ -150,15 +168,40 @@ class Rig(private val app: Application) {
         settle(fresh = p.data != was)
     }
 
-    /** Makes the mode and dial suit what is being sent. On the ham bands a [fresh] start goes to the usual place for it. */
+    /** Makes the mode suit what is being sent. On the ham bands a [fresh] start also goes to the usual place for it. */
     private fun settle(fresh: Boolean) {
         val b = band.value
-        if (mode.value !in modes() || fresh && !b.broadcast) mode.value = usualMode(b)
-        if (fresh) data?.let(b::spot)?.let { dial.value = it }
-        keepInBand()
+        if (mode.value !in modes || fresh && !b.broadcast) mode.value = usualMode(b)
+        if (fresh && !b.broadcast) spot(program, b).let { at ->
+            if (at != null) dial.value = at else if (!b.fits(dial.value, mode.value, data)) dial.value = Bands.best(b, mode.value, lineRate) ?: b.lo
+        }
     }
 
-    val range: ClosedFloatingPointRange<Double> get() = band.value.range(mode.value, data) ?: band.value.lo..band.value.hi
+    /** The dial goes anywhere the screen can send. */
+    val range: ClosedFloatingPointRange<Double> get() = Bands.reach
+    /** Moves the dial, keeping track of which band that is. */
+    private fun go(hz: Double) {
+        dial.value = hz
+        val b = Bands.near(hz)
+        if (b != band.value) band.value = b
+    }
+    /** The band's name, or the closest one's when the dial is between bands. */
+    val whereabouts: String get() = if (dial.value in band.value) band.value.name else "Near ${band.value.name}"
+
+    /** A gentle word when the dial is somewhere this isn't usually sent. It never stops anything. */
+    val suggestion: String? get() {
+        val b = band.value
+        val name = if (b.broadcast) "AM" else b.name
+        val kind = when (tab) { Tab.SOUND -> "Voice"; Tab.MORSE -> "Morse"; Tab.DIGITAL -> when (program) { Program.TEXT -> "RTTY"; Program.WSPR -> "WSPR"; else -> "SSTV" } }
+        if (dial.value !in b) return "Between bands. $name is ${khz(b.lo.coerceAtLeast(if (b.broadcast) 530e3 else 0.0))} to ${khz(if (b.broadcast) 1700e3 else b.hi)}"
+        if (b.broadcast) return null
+        val at = spot(program, b)
+        if (program == Program.WSPR && at != null) return if (mode.value == Mode.USB && abs(dial.value - at) < 101) null else "WSPR on $name is usually ${khz(at)} USB"
+        if (b.fits(dial.value, mode.value, data)) return null
+        val u = b.range(usualMode(b), data)?.takeIf { it.start < it.endInclusive } ?: return "$name is usually Morse and text"
+        return "$kind on $name is usually ${khz(Math.ceil(u.start / 1000) * 1000)} to ${khz(Math.floor(u.endInclusive / 1000) * 1000)}"
+    }
+
     val plan: Plan by derivedStateOf { Planner.nearest(dial.value, mode.value, lineRate) }
     /** True when the screen can't hit the dial exactly and sends a little to one side instead. */
     val nudged get() = abs(plan.rfHz - dial.value) > 60
@@ -168,53 +211,42 @@ class Rig(private val app: Application) {
         band.value = b
         mode.value = usualMode(b)
         step.value = if (b.broadcast) 100 else 10
-        dial.value = data?.let(b::spot) ?: Bands.best(b, mode.value, lineRate) ?: b.lo
+        dial.value = spot(program, b) ?: Bands.best(b, mode.value, lineRate) ?: b.lo
     }
 
-    fun pickMode(m: Mode) {
-        if (m !in modes()) return
-        mode.value = m
-        keepInBand()
-    }
+    fun pickMode(m: Mode) { if (m in modes) mode.value = m }
 
     /** Moves to the closest dial mark. */
     fun tune(hz: Double) {
-        val r = range
-        var v = Math.rint(hz / stepHz) * stepHz
-        if (v < r.start - 1) v = Math.ceil(r.start / stepHz) * stepHz
-        if (v > r.endInclusive + 1) v = Math.floor(r.endInclusive / stepHz) * stepHz
-        if (v != dial.value) dial.value = v
+        val v = (Math.rint(hz / stepHz) * stepHz).coerceIn(range)
+        if (v != dial.value) go(v)
     }
 
-    /** Keeps the frequency when the mode or step changes, unless it no longer fits the band. */
-    private fun keepInBand() { if (modes().isNotEmpty() && dial.value !in range.start - 1..range.endInclusive + 1) tune(dial.value) }
-
-    /** Takes a typed frequency, switching band if needed. Returns what to say if it can't be used. */
+    /** Takes a typed frequency. Returns what to say if the screen can't get there at all. */
     fun enter(khz: Double): String? {
         val hz = khz * 1000
-        for (b in listOf(band.value) + Bands.all) {
-            // A mode picked on purpose carries over to another band. One that was only the usual thing there doesn't.
-            val order = if (b == band.value || mode.value != usualMode(band.value)) listOf(mode.value, usualMode(b)) else listOf(usualMode(b))
-            val m = (order + modes(program, b)).firstOrNull { it in modes(program, b) && b.fits(hz, it, data) } ?: continue
-            if (b != band.value) places.clear()
-            band.value = b; mode.value = m; dial.value = hz
-            return null
+        if (hz !in range) return "The screen can send from ${khz(range.start)} to ${khz(range.endInclusive)} kHz."
+        val was = band.value
+        // A mode picked on purpose carries over to another band. One that was only the usual thing there doesn't.
+        val wasUsual = mode.value == usualMode(was)
+        go(hz)
+        if (band.value != was) {
+            places.clear()
+            step.value = if (band.value.broadcast) 100 else 10
+            if (wasUsual) mode.value = usualMode()
         }
-        val b = Bands.all.firstOrNull { hz in it.lo..it.hi } ?: return "That's outside the AM and US ham bands."
-        val kind = when (tab) { Tab.SOUND -> "sound"; Tab.MORSE -> "Morse"; Tab.DIGITAL -> if (data == null) "pictures" else "digital text" }
-        val r = modes(program, b).let { m -> usualMode(b).takeIf { it in m } ?: m.firstOrNull() }?.let { b.range(it, data) } ?: return "${b.name} isn't for $kind. Try another band."
-        return "That part of ${b.name} isn't for $kind. Try ${khz(Math.ceil(r.start / 1000) * 1000)} to ${khz(Math.floor(r.endInclusive / 1000) * 1000)}."
+        return null
     }
 
     /** One step up or down, landing on a round number. */
     fun step(dir: Int) {
         val at = dial.value / stepHz
         val next = (if (dir > 0) Math.floor(at + 1.001) else Math.ceil(at - 1.001)) * stepHz
-        if (next in range.start - 1..range.endInclusive + 1) dial.value = next
+        if (next in range) go(next)
     }
 
     /** Moves the dial onto the closest place the beacon is heard, so a radio already there hears what comes next. */
-    fun tuneToBeacon() { dial.value = nearestBeacon }
+    fun tuneToBeacon() = go(nearestBeacon)
     val nearestBeacon: Double get() = lineRate / 2 * (2 * (dial.value / lineRate - 0.5).roundToInt().coerceAtLeast(0) + 1)
     val onBeaconSpot get() = abs(dial.value - nearestBeacon) < 1
     /** On the beacon's own carrier SSB's two sidebands would overlap, and FM's two copies would cancel. */
@@ -308,7 +340,6 @@ class Rig(private val app: Application) {
     val needsMic get() = program == Program.MIC
     /** Why Transmit can't be pressed yet, or null when it can. */
     val blocked: String? get() = when {
-        modes().isEmpty() -> "${band.value.name} is only for Morse and text. Choose another band."
         program == Program.FILE && clipLoading -> "Loading your file"
         program == Program.FILE && clip == null -> "Choose a file first"
         program == Program.MESSAGE && Morse.units(message.value).isEmpty() -> "Write a message first"
@@ -389,8 +420,8 @@ fun Rig.dialText(hz: Double = dial.value): String {
     return (if (whole) "%.0f" else "%.1f").format(java.util.Locale.US, hz / 1000)
 }
 
-/** The widest number this band can show, for choosing one text size that fits them all. */
-val Rig.widestDialText: String get() = "%.1f".format(java.util.Locale.US, range.endInclusive / 1000)
+/** The widest number around here, for choosing one text size that fits them all. */
+val Rig.widestDialText: String get() = "%.1f".format(java.util.Locale.US, maxOf(band.value.hi, dial.value) / 1000)
 
 val STEPS = listOf(100, 10, 1)
 fun stepText(tenths: Int) = when (tenths) { 100 -> "10 kHz"; 10 -> "1 kHz"; else -> "0.1 kHz" }

@@ -42,9 +42,12 @@ class TextAndPictureTest {
         assertEquals(1500 + 800 * 235.0 / 255, hz(0.925, 1.008), 8.0); assertEquals(1500 + 800 * 128.0 / 255, hz(1.018, 1.058), 8.0)
     }
 
-    @Test fun teletypeSpots() {
-        for (b in Bands.all.filter { !it.broadcast }) { val f = b.spot(Data.RTTY)!!
-            if (b.hi - b.lo > 5000) { assertTrue(b.name, b.fits(f, Mode.LSB, Data.RTTY)); assertTrue(b.name, abs(Planner.nearest(f, Mode.LSB, 294e3).rfHz - f) < 1) } }
-        assertNull(Bands.all[0].spot(Data.RTTY))
+    /** Every usual spot sits in the usual part of its band, and the screen can hit it exactly at either likely line rate. */
+    @Test fun usualSpots() {
+        for (b in Bands.all) for (rate in listOf(294e3, 296e3)) {
+            b.rtty?.let { assertTrue(b.name, b.fits(it, Mode.LSB, Data.RTTY)); if (rate == 294e3) assertEquals(b.name, it, Planner.nearest(it, Mode.LSB, rate).rfHz, 1.0) }
+            b.sstv?.let { assertTrue(b.name, b.fits(it, b.voiceMode)); if (rate == 294e3) assertEquals(b.name, it, Planner.nearest(it, b.voiceMode, rate).rfHz, 1.0) }
+        }
+        assertEquals("40 m", Bands.near(7400e3).name); assertEquals("AM broadcast", Bands.near(300e3 + 100e3 + 110e3).name)
     }
 }

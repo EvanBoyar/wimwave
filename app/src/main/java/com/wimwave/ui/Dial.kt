@@ -42,6 +42,8 @@ import com.wimwave.widestDialText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.sin
 
 fun strengthWord(db: Double) = when {
     db > -4 -> "Strong signal"
@@ -59,8 +61,8 @@ fun Dial(rig: Rig, onBand: () -> Unit, onMode: () -> Unit, onType: () -> Unit) {
         drawRect(Brush.radialGradient(listOf(f.glow.copy(alpha = 0.78f), f.glow.copy(alpha = 0.22f), f.glow.copy(alpha = 0f)), Offset(size.width / 2, size.height * 0.8f), size.width * 0.72f))
     }) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pick(rig.band.value.name, "Change band", onBand)
-                Pick(rig.mode.value.name, "Change the radio's mode", onMode.takeIf { rig.modes().size > 1 })
+                Pick(rig.whereabouts, "Change band", onBand)
+                Pick(rig.mode.value.name, "Change the radio's mode", onMode.takeIf { rig.modes.size > 1 })
                 Spacer(Modifier.width(8.dp))
                 Text(strengthWord(Planner.strengthDb(rig.plan.rfHz, rig.lineRate)).let { if (rig.nudged) it.removeSuffix(" signal") + ", sent at ${rig.dialText(rig.plan.rfHz)}" else it }, style = Type.small, color = f.lettering.copy(alpha = 0.85f), textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             }
@@ -116,27 +118,28 @@ private fun Scale(rig: Rig) {
     val gap = with(LocalDensity.current) { 11.dp.toPx() }          // between dial marks
     val lo = rig.range.start
     val hi = rig.range.endInclusive
-    // Kept in dial marks rather than Hz, which a Float can't hold finely enough on the high bands.
-    val at = remember(band, step) { Animatable((rig.dial.value / step).toFloat()) }
+    // Kept in dial marks from a nearby starting point, since a Float can't hold a whole frequency finely enough.
+    var origin by remember(step) { mutableStateOf(floor(rig.dial.value / step)) }
+    val at = remember(step) { Animatable((rig.dial.value / step - origin).toFloat()) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(at, rig.dial.value, dragging) { if (!dragging) at.animateTo((rig.dial.value / step).toFloat(), spring(stiffness = 600f, visibilityThreshold = 0.02f)) }
-
-    val ridge = remember(band, rate) {
-        val n = 400
-        val db = DoubleArray(n + 1) { Planner.strengthDb(band.lo + (band.hi - band.lo) * it / n, rate) }
-        val top = db.max()
-        FloatArray(n + 1) { ((db[it] - top + 26) / 26).coerceIn(0.0, 1.0).toFloat() }
+    LaunchedEffect(at, rig.dial.value, dragging) {
+        if (dragging) return@LaunchedEffect
+        val to = rig.dial.value / step
+        // Slide to somewhere close. Anywhere further, just be there.
+        if (abs(to - origin - at.value) > 60) { origin = floor(to); at.snapTo((to - origin).toFloat()) }
+        else at.animateTo((to - origin).toFloat(), spring(stiffness = 600f, visibilityThreshold = 0.02f))
     }
+    val usual = band.segment(mode, rig.program.data)
     val label = Type.dial.copy(fontSize = 19.sp, color = f.lettering)
     val every = 10          // marks between numerals
 
     Canvas(
         Modifier.fillMaxWidth().height(124.dp).clipToBounds()
                 .draggable(rememberDraggableState { d ->
-                    val v = (at.value - d / gap).coerceIn((lo / step).toFloat(), (hi / step).toFloat())
+                    val v = (at.value - d / gap).toDouble().coerceIn(lo / step - origin, hi / step - origin).toFloat()
                     scope.launch { at.snapTo(v) }
                     val before = rig.dial.value
-                    rig.tune(v.toDouble() * step)
+                    rig.tune((v + origin) * step)
                     if (rig.dial.value != before) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }, Orientation.Horizontal, onDragStarted = { dragging = true }, onDragStopped = { dragging = false })
                 .semantics {
@@ -147,34 +150,34 @@ private fun Scale(rig: Rig) {
                 }
     ) {
         val mid = size.width / 2
-        val here = at.value.toDouble() * step
+        val here = (at.value + origin) * step
         fun x(hz: Double) = mid + ((hz - here) / step * gap).toFloat()
         val base = size.height - 38.dp.toPx()
 
         // The ridge: how well the screen sends at each frequency.
-        val p = Path()
-        var open = false
+        val foot = base - 8.dp.toPx()
+        val p = Path().apply { moveTo(-4f, foot) }
         var px = -4f
         while (px <= size.width + 4) {
-            val hz = here + (px - mid) / gap * step
-            val k = (hz - band.lo) / (band.hi - band.lo) * (ridge.size - 1)
-            if (k >= 0 && k < ridge.size - 1) {
-                val i = floor(k).toInt()
-                val h = ridge[i] + (ridge[i + 1] - ridge[i]) * (k - i).toFloat()
-                val y = base - 8.dp.toPx() - h * (base - 14.dp.toPx())
-                if (!open) { p.moveTo(px, base - 8.dp.toPx()); open = true }
-                p.lineTo(px, y)
-            } else if (open) { p.lineTo(px, base - 8.dp.toPx()); break }
+            val turns = (here + (px - mid) / gap * step).coerceAtLeast(1.0) / rate * Math.PI
+            val db = 20 * log10(abs(sin(turns)) / turns.coerceAtMost(1.0) + 1e-6)
+            p.lineTo(px, foot - ((db + 26) / 26).coerceIn(0.0, 1.0).toFloat() * (base - 14.dp.toPx()))
             px += 3f
         }
-        if (open) { p.lineTo(px.coerceAtMost(size.width + 4), base - 8.dp.toPx()); p.close(); drawPath(p, Brush.verticalGradient(listOf(f.lettering.copy(alpha = 0.42f), f.lettering.copy(alpha = 0.08f)), 0f, base)) }
+        p.lineTo(size.width + 4, foot); p.close()
+        drawPath(p, Brush.verticalGradient(listOf(f.lettering.copy(alpha = 0.42f), f.lettering.copy(alpha = 0.08f)), 0f, base))
+        // A band under the marks where this is usually sent.
+        if (usual != null) {
+            val a = x(usual.start).coerceIn(0f, size.width); val b = x(usual.endInclusive).coerceIn(0f, size.width)
+            if (b > a) drawRect(f.lettering.copy(alpha = 0.5f), Offset(a, base + 4.dp.toPx()), Size(b - a, 2.5.dp.toPx()))
+        }
 
         // Marks and numerals.
         val from = floor((here - mid / gap * step) / step).toInt() - 1
         val until = from + (size.width / gap).toInt() + 3
         for (m in from..until) {
             val hz = m * step
-            if (hz < band.lo || hz > band.hi) continue
+            if (hz < lo || hz > hi) continue
             val big = m % every == 0
             val half = m % (every / 2) == 0
             // Faint where the screen has to send a little to one side.

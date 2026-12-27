@@ -10,9 +10,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -29,10 +33,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -87,15 +101,19 @@ fun Wimwave(rig: Rig) {
     BackHandler(page != Page.MAIN) {
         page = when (page) { Page.MEASURE -> Page.FIND; Page.HOW -> Page.WELCOME; Page.FIND -> Page.SETTINGS; Page.STATION -> Page.MEASURE; else -> { leave(); Page.MAIN } }
     }
-    Box(Modifier.fillMaxSize().background(LocalFinish.current.faceplate)) {
-        when (page) {
+    // Boxes with something to type live in this window, so they rise with the keyboard like everything else here.
+    val over = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    CompositionLocalProvider(LocalOver provides over) { Box(Modifier.fillMaxSize().background(LocalFinish.current.faceplate)) {
+        Box(if (over.value != null) Modifier.clearAndSetSemantics {} else Modifier) { when (page) {
             Page.MAIN -> Main(rig, note, { note = null }, { note = it }, { page = Page.SETTINGS })
             Page.SETTINGS -> Settings(rig, onBack = { page = Page.MAIN }, onMeasure = { page = Page.FIND })
             else -> SetupFlow(rig, page, problem, go = { page = it; problem = null }, leave = leave)
-        }
-    }
+        } }
+        over.value?.invoke()
+    } }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -> Unit, onSettings: () -> Unit) {
     val f = LocalFinish.current
@@ -103,15 +121,20 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
     var modes by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     val mic = rememberMic { say("The microphone is off for this app. Allow it in your phone's settings, or choose something else to send.") }
-    fun start(job: Job) { clearNote(); if (rig.needsMic) mic { rig.start(job) } else rig.start(job) }
+    val focus = LocalFocusManager.current
+    val keyboard = WindowInsets.isImeVisible
+    fun start(job: Job) { focus.clearFocus(); clearNote(); if (rig.needsMic) mic { rig.start(job) } else rig.start(job) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }) {
+        // With the keyboard up there isn't room for the dial and the words being typed, and the words matter more.
+        AnimatedVisibility(!keyboard, enter = expandVertically(), exit = shrinkVertically()) { Column {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(60.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Wimwave", style = Type.heading, color = f.ink, modifier = Modifier.weight(1f).semantics { heading() })
             IconTap(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
         Dial(rig, { bands = true }, { modes = true }, { typing = true })
-        Tabs(Tab.entries, rig.tab, { it.title }) { rig.pickTab(it) }
+        } }
+        Tabs(Tab.entries, rig.tab, { it.title }) { focus.clearFocus(); rig.pickTab(it) }
         val scroll = key(rig.tab) { rememberScrollState() }
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(4.dp))
@@ -126,7 +149,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         }
         HorizontalDivider(color = if (scroll.canScrollForward) f.line else f.faceplate)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 16.dp)) {
-            Text(rig.blocked ?: rig.radioTip, style = Type.small, color = f.quiet, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
+            if (!keyboard || rig.blocked != null) Text(rig.blocked ?: rig.suggestion ?: rig.radioTip, style = Type.small, color = f.quiet, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 QuietButton("Beacon") { start(Job.BEACON) }
                 BigButton("Transmit", Modifier.weight(1f), enabled = rig.blocked == null) { start(Job.SEND) }
@@ -193,7 +216,7 @@ private fun ProgramOptions(rig: Rig, p: Program) {
             }
         }
         Program.MESSAGE -> Column {
-            OutlinedTextField(rig.message.value, { rig.message.value = it }, Modifier.fillMaxWidth(), textStyle = fieldText, colors = textFieldColors(), label = { Text("Message") },
+            OutlinedTextField(rig.message.value, { rig.message.value = it }, Modifier.fillMaxWidth().staysInView(), textStyle = fieldText, colors = textFieldColors(), label = { Text("Message") },
                 trailingIcon = if (rig.message.changed) ({ IconTap(R.drawable.ic_reset, "Reset Message", f.blue) { rig.message.reset() } }) else null,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done))
             Spacer(Modifier.height(6.dp))
@@ -204,18 +227,20 @@ private fun ProgramOptions(rig: Rig, p: Program) {
             }
         }
         Program.TEXT -> Column {
-            OutlinedTextField(rig.text.value, { rig.text.value = it.take(600) }, Modifier.fillMaxWidth(), maxLines = 5, textStyle = fieldText, colors = textFieldColors(), label = { Text("Text to send") },
+            OutlinedTextField(rig.text.value, { rig.text.value = it.take(600) }, Modifier.fillMaxWidth().staysInView(), maxLines = 5, textStyle = fieldText, colors = textFieldColors(), label = { Text("Text to send") },
                 trailingIcon = if (rig.text.changed) ({ IconTap(R.drawable.ic_reset, "Reset Text to send", f.blue) { rig.text.reset() } }) else null,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
             Spacer(Modifier.height(8.dp))
             val seconds = remember(rig.text.value) { Rtty.tones(rig.text.value).seconds.roundToInt() }
             Text("Takes ${if (seconds < 100) "$seconds seconds" else "${(seconds / 60.0).roundToInt()} minutes"} and prints in capitals. To read it, play the radio into an RTTY decoder such as fldigi. If it prints nonsense, turn on the decoder's reverse setting.", style = Type.small, color = f.quiet)
+            Presets(rig, p)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Repeat until stopped", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
                 Toggle(rig.repeat)
             }
         }
         Program.PICTURE -> Column {
+            Presets(rig, p)
             val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) rig.loadPicture(uri) }
             val open = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             rig.pictureProblem?.let { Text(it, style = Type.small, color = f.red) }
@@ -241,8 +266,33 @@ private fun ProgramOptions(rig: Rig, p: Program) {
                 Text(if (call.isEmpty() || grid.isEmpty()) "Needs your callsign and grid square" else "From $call in $grid", style = Type.small, color = f.ink, modifier = Modifier.weight(1f))
                 QuietButton(if (call.isEmpty() || grid.isEmpty()) "Add" else "Change") { editing = true }
             }
+            Presets(rig, p)
             Text("Starts at the next even minute and takes two. To read it, play the radio into WSJT-X on a computer, set to WSPR.", style = Type.small, color = f.quiet)
             if (editing) StationBox(rig) { editing = false }
+        }
+    }
+}
+
+/** The usual places for this kind of signal. One tap sets the band, the frequency and the radio mode. */
+@Composable
+private fun Presets(rig: Rig, p: Program) {
+    val f = LocalFinish.current
+    Column(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+        Text("Usual spots", style = Type.item, color = f.ink, modifier = Modifier.padding(bottom = 8.dp))
+        val scroll = rememberScrollState()
+        val spots = rig.presets(p)
+        val starts = remember { mutableStateMapOf<Int, Int>() }
+        val chosen = spots.indexOfFirst { rig.isAt(it) }
+        // Slide the one in use into sight, with a little of the one before it.
+        LaunchedEffect(chosen, starts[chosen]) { starts[chosen]?.let { scroll.animateScrollTo((it - 120).coerceAtLeast(0)) } }
+        Row(Modifier.horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            spots.forEachIndexed { i, s ->
+                val on = rig.isAt(s)
+                Column(Modifier.onPlaced { starts[i] = it.positionInParent().x.toInt() }.clip(RoundedCornerShape(8.dp)).background(if (on) f.blue else f.raised).selectable(on, role = Role.RadioButton) { rig.use(s) }.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Text(if (s.band.broadcast) "AM radio" else s.band.name, style = Type.item, color = if (on) f.raised else f.ink)
+                    Text("${khz(s.hz)} ${s.mode.name}", style = Type.small, color = if (on) f.raised else f.quiet)
+                }
+            }
         }
     }
 }
@@ -255,16 +305,55 @@ fun StationBox(rig: Rig, close: () -> Unit) {
     var grid by remember { mutableStateOf(rig.grid.value) }
     var wrong by remember { mutableStateOf<String?>(null) }
     val save = { wrong = rig.setStation(call, grid); if (wrong == null) close() }
-    AlertDialog(close, containerColor = f.raised, titleContentColor = f.ink, textContentColor = f.quiet, title = { Text("Your station", style = Type.heading) },
-        text = { StationFields(call, { call = it; wrong = null }, grid, { grid = it; wrong = null }, wrong, save) },
-        confirmButton = { QuietButton("Save", onClick = save) }, dismissButton = { QuietButton("Cancel", onClick = close) })
+    TypingBox("Your station", "Save", save, close) { StationFields(call, { call = it; wrong = null }, grid, { grid = it; wrong = null }, wrong, save) }
+}
+
+/** What sits on top of the page, if anything. */
+val LocalOver = staticCompositionLocalOf<MutableState<(@Composable () -> Unit)?>> { error("Nothing to show it on") }
+
+/** A box with something to type. It stays above the keyboard and scrolls if there still isn't room. */
+@Composable
+fun TypingBox(title: String, action: String, onAction: () -> Unit, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val over = LocalOver.current
+    val body by rememberUpdatedState<@Composable () -> Unit> {
+        val f = LocalFinish.current
+        BackHandler(onBack = close)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { close() } }.systemBarsPadding().imePadding().padding(20.dp), contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(f.raised).pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle = title }
+                .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 10.dp)) {
+                Text(title, style = Type.heading, color = f.ink, modifier = Modifier.padding(bottom = 14.dp).semantics { heading() })
+                content()
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End) { QuietButton("Cancel", onClick = close); QuietButton(action, onClick = onAction) }
+            }
+        }
+    }
+    DisposableEffect(Unit) { over.value = { body() }; onDispose { over.value = null } }
+}
+
+/** Puts the cursor in a box as it opens. */
+@Composable
+private fun Modifier.startsHere(): Modifier {
+    val here = remember { FocusRequester() }
+    LaunchedEffect(Unit) { here.requestFocus() }
+    return focusRequester(here)
+}
+
+/** Keeps what is being typed in sight while the keyboard comes up and the page changes shape around it. */
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.staysInView(): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.isImeVisible
+    LaunchedEffect(typing, keyboard) { if (typing && keyboard) { kotlinx.coroutines.delay(350); view.bringIntoView() } }
+    return bringIntoViewRequester(view).onFocusChanged { typing = it.isFocused }
 }
 
 @Composable
 internal fun StationFields(call: String, setCall: (String) -> Unit, grid: String, setGrid: (String) -> Unit, wrong: String?, done: () -> Unit) {
     val f = LocalFinish.current
     Column {
-        ShortField("Callsign", call, setCall, done)
+        ShortField("Callsign", call, setCall, done, Modifier.startsHere())
         Spacer(Modifier.height(10.dp))
         ShortField("Grid square", grid, setGrid, done)
         Text(wrong ?: "A grid square is a rough location, such as FN42.", style = Type.small, color = if (wrong != null) f.red else f.quiet, modifier = Modifier.padding(top = 10.dp))
@@ -272,8 +361,8 @@ internal fun StationFields(call: String, setCall: (String) -> Unit, grid: String
 }
 
 @Composable
-private fun ShortField(label: String, value: String, set: (String) -> Unit, done: () -> Unit) =
-    OutlinedTextField(value, { t -> set(t.uppercase().filter { it.isLetterOrDigit() }.take(6)) }, Modifier.fillMaxWidth(), singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) },
+private fun ShortField(label: String, value: String, set: (String) -> Unit, done: () -> Unit, modifier: Modifier = Modifier) =
+    OutlinedTextField(value, { t -> set(t.uppercase().filter { it.isLetterOrDigit() }.take(6)) }, modifier.fillMaxWidth(), singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { done() })
 
 @Composable
@@ -310,14 +399,14 @@ private fun ModeSheet(rig: Rig, close: () -> Unit) {
         Column(Modifier.padding(horizontal = 24.dp).navigationBarsPadding()) {
             Text("Radio mode", style = Type.heading)
             Text("Pick the one your radio is set to.", style = Type.small, color = f.quiet, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-            rig.modes().forEach { m -> ModeRow(m, m == rig.mode.value) { rig.pickMode(m); close() } }
+            rig.modes.forEach { m -> ModeRow(m, m == rig.mode.value, m == rig.usualMode()) { rig.pickMode(m); close() } }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-internal fun ModeRow(m: Mode, on: Boolean, onClick: () -> Unit) {
+internal fun ModeRow(m: Mode, on: Boolean, usual: Boolean, onClick: () -> Unit) {
     val f = LocalFinish.current
     Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(m.name, style = Type.item, color = f.ink, modifier = Modifier.width(64.dp))
@@ -327,6 +416,7 @@ internal fun ModeRow(m: Mode, on: Boolean, onClick: () -> Unit) {
             Mode.CW -> "Ham and shortwave receivers"
             Mode.USB, Mode.LSB -> "Ham and shortwave receivers"
         }, style = Type.small, color = f.quiet, modifier = Modifier.weight(1f))
+        if (usual) Text("Usual here", style = Type.small, color = f.blue)
         Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterEnd) { if (on) Glyph(R.drawable.ic_check, null, f.blue) }
     }
 }
@@ -357,14 +447,10 @@ fun NumberBox(title: String, label: String, action: String, close: () -> Unit, a
     var text by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf<String?>(null) }
     val go = { wrong = use(text.replace(",", "").trim().toDoubleOrNull()); if (wrong == null) close() }
-    AlertDialog(close, containerColor = f.raised, titleContentColor = f.ink, textContentColor = f.quiet, title = { Text(title, style = Type.heading) },
-        text = {
-            Column {
-                if (about != null) Text(about, style = Type.small, modifier = Modifier.padding(bottom = 14.dp))
-                OutlinedTextField(text, { text = it; wrong = null }, singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) }, isError = wrong != null,
-                    supportingText = wrong?.let { { Text(it, style = Type.small) } },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { go() })
-            }
-        },
-        confirmButton = { QuietButton(action, onClick = go) }, dismissButton = { QuietButton("Cancel", onClick = close) })
+    TypingBox(title, action, go, close) {
+        if (about != null) Text(about, style = Type.small, color = f.quiet, modifier = Modifier.padding(bottom = 14.dp))
+        OutlinedTextField(text, { text = it; wrong = null }, Modifier.fillMaxWidth().startsHere(), singleLine = true, textStyle = fieldText, colors = textFieldColors(), label = { Text(label) }, isError = wrong != null,
+            supportingText = wrong?.let { { Text(it, style = Type.small) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { go() })
+    }
 }

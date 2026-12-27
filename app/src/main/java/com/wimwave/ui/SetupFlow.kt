@@ -75,7 +75,7 @@ fun SetupFlow(rig: Rig, page: Page, problem: String?, go: (Page) -> Unit, leave:
                 other = "Back", onOther = { go(Page.MEASURE) }) {
                 Numbered(1, "Tune your radio to an AM station you know. A fainter one works best.")
                 Numbered(2, "Enter its frequency here.")
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 16.dp), singleLine = true, textStyle = fieldText, colors = textFieldColors(),
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().staysInView().padding(start = 32.dp, bottom = 16.dp), singleLine = true, textStyle = fieldText, colors = textFieldColors(),
                     label = { Text("Station in kHz") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Numbered(3, "Lay the radio on the stripes and tap I hear it when a warble plays over the station. It repeats once more, slowly, to narrow it down.")
             }

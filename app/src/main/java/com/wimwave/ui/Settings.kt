@@ -35,7 +35,7 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Text("WSPR sends these. Nothing else uses them.", style = Type.small, color = f.quiet)
 
             Group("Dial")
-            Item("Frequency", "${rig.dialText()} kHz ${rig.mode.value.name}, ${rig.band.value.name}",
+            Item("Frequency", "${rig.dialText()} kHz ${rig.mode.value.name}, ${rig.whereabouts}",
                 rig.dial.changed || rig.band.changed || rig.mode.changed, rig::resetDial)
             HorizontalDivider(color = f.line)
             Item("Tuning step", stepText(rig.step.value), rig.step.changed, rig.step::reset)

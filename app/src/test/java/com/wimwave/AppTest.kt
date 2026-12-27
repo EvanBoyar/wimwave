@@ -72,7 +72,7 @@ class AppTest {
     @Test fun light() = walk("light")
     @Test @Config(qualifiers = "+night") fun dark() = walk("dark")
 
-    @Test fun dialMovesAndRefusesWhatItCantSend() {
+    @Test fun dialGoesAnywhere() {
         tap("Get started"); tap("Open the dial")
         val start = rig.dial.value
         // Holding keeps going. Letting go stops it.
@@ -84,22 +84,28 @@ class AppTest {
         assertTrue(rig.dial.value > start)
         rule.onNodeWithContentDescription("Tuning dial").performTouchInput { swipeLeft(centerX + 200, centerX - 200) }; rule.waitForIdle()
         assertTrue("${rig.dial.value}", rig.dial.value > start + 50e3)
-        // Typing inside any dialog hangs this test environment, so check what the dialog calls instead.
-        ui { assertNull(rig.enter(7180.0)) }
+        rule.onNodeWithContentDescription("Tuning dial").performTouchInput { swipeRight(centerX - 100, centerX + 100) }; rule.waitForIdle()
+        ui { assertNull(rig.enter(7180.0)) }; assertNull(rig.suggestion)
         assertEquals("40 m", rig.band.value.name); assertEquals(7180e3, rig.dial.value, 0.1); shot("light-a-40m")
-        assertNotNull(rig.enter(2500.0)); assertEquals(7180e3, rig.dial.value, 0.1)
+        // Anywhere is fine. Out of the way places only get a gentle word.
+        ui { assertNull(rig.enter(7050.0)) }; assertEquals("Voice on 40 m is usually 7128 to 7300", rig.suggestion); assertNull(rig.blocked); rule.onNodeWithText("Transmit").assertIsEnabled(); shot("light-a-suggest")
+        ui { assertNull(rig.enter(6000.0)) }; assertTrue(rig.suggestion!!.startsWith("Between bands")); assertEquals("Near 60 m", rig.whereabouts); assertNull(rig.blocked); assertEquals(6000e3, rig.plan.rfHz, 0.5); shot("light-a-between")
+        ui { assertNull(rig.enter(2500.0)); assertNotNull(rig.enter(50.0)); assertNotNull(rig.enter(99999.0)) }; assertEquals(2500e3, rig.dial.value, 0.1)
+        // Tuning past the edge of a band carries on into whatever is next.
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all[0]); rig.step.value = 100; rig.tune(1700e3); repeat(12) { rig.step(1) } }; assertEquals("1820", rig.dialText()); assertEquals("160 m", rig.whereabouts); assertEquals(Mode.AM, rig.mode.value)
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all[0]); assertNull(rig.enter(7180.0)) }; assertEquals(Mode.LSB, rig.mode.value)
         rule.onNodeWithText("40 m").performClick(); rule.waitForIdle(); rule.onAllNodes(isRoot())[1].captureRoboImage("build/shots/light-b-bands.png")
         assertEquals(rig.dial.value, rig.plan.rfHz, 0.5)
         ui { rig.resetDial(); rig.step.reset(); repeat(3) { rig.step(1) } }; assertEquals(1030e3, rig.dial.value, 0.1); assertEquals(1029e3, rig.plan.rfHz, 0.5); assertTrue(rig.nudged)
         ui { rig.step.value = 1; rig.step(1) }; assertEquals("1030.1", rig.dialText())
         ui { rig.step.value = 10; rig.step(1) }; assertEquals("1031", rig.dialText()); ui { rig.step.value = 100; rig.step(-1) }; assertEquals("1030", rig.dialText())
-        ui { repeat(300) { rig.step(1) } }; assertEquals("1700", rig.dialText()); ui { repeat(300) { rig.step(-1) } }; assertEquals("530", rig.dialText())
+        ui { repeat(300) { rig.step(1) } }; assertEquals("4030", rig.dialText()); ui { repeat(900) { rig.step(-1) } }; assertEquals("100", rig.dialText())
     }
 
     @Test fun fmOnTheDial() {
         tap("Get started"); tap("Open the dial"); tap("AM"); rule.waitForIdle(); shotTop("light-d-modes"); rule.onNodeWithText("Ham receivers. This is narrow FM").performClick(); rule.waitForIdle(); assertEquals(Mode.FM, rig.mode.value); assertEquals(1000e3, rig.plan.rfHz, 0.5); shot("light-d-fm")
         ui { assertNull(rig.enter(29600.0)) }; assertEquals("10 m", rig.band.value.name); assertEquals(Mode.FM, rig.mode.value); shot("light-d-fm10")
-        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertFalse(Mode.FM in rig.modes()); assertEquals(Mode.LSB, rig.mode.value)
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "40 m" }) }; assertEquals(Mode.LSB, rig.mode.value)
     }
 
     @Test fun textAndPictures() {
@@ -107,7 +113,7 @@ class AppTest {
         assertEquals(Program.TEXT, rig.program); assertEquals(Mode.AM, rig.mode.value); assertNull(rig.blocked); rule.onNodeWithText("Text to send").assertIsDisplayed(); shot("light-f-text")
         ui { rig.text.value = "\u263A" }; assertNotNull(rig.blocked); ui { rig.text.reset() }
         band("20 m"); assertEquals(Mode.LSB, rig.mode.value); assertEquals("14088", rig.dialText()); assertEquals(Program.TEXT, rig.program)
-        assertEquals(listOf(Mode.LSB), rig.modes()); band("AM broadcast"); ui { rig.pickMode(Mode.FM) }; assertEquals(Program.TEXT, rig.program); ui { rig.pickMode(Mode.AM) }
+        band("AM broadcast"); ui { rig.pickMode(Mode.FM) }; assertEquals(Program.TEXT, rig.program); ui { rig.pickMode(Mode.AM) }
         rule.onNodeWithText("Picture").performScrollTo(); tap("Picture"); assertEquals("Choose a picture first", rig.blocked)
         // A tall picture: filled, then with bars.
         val f = java.io.File(rule.activity.cacheDir, "p.png"); val b = android.graphics.Bitmap.createBitmap(900, 1600, android.graphics.Bitmap.Config.ARGB_8888)
@@ -124,13 +130,19 @@ class AppTest {
     private fun band(n: String) = ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == n }) }
 
     @Test fun wspr() {
-        tap("Get started"); tap("Open the dial"); tap("Digital"); tap("WSPR"); assertEquals(Mode.AM, rig.mode.value); assertEquals("Add your callsign first", rig.blocked); rule.onNodeWithText("Transmit").assertIsNotEnabled()
+        tap("Get started"); tap("Open the dial"); tap("Digital"); rule.onNodeWithText("WSPR").performScrollTo(); tap("WSPR"); assertEquals(Mode.AM, rig.mode.value); assertEquals("Add your callsign first", rig.blocked); rule.onNodeWithText("Transmit").assertIsNotEnabled()
         rule.mainClock.advanceTimeBy(1500); 
         rule.onNodeWithText("Add").assertIsDisplayed()
         ui { assertNotNull(rig.setStation("HELLO", "FN42")); assertNotNull(rig.setStation("K1ABC", "ZZ99")); assertEquals("", rig.callsign.value); assertNull(rig.setStation("k1abc ", "fn42")) }
         assertNull(rig.blocked); assertTrue(rig.source() is com.wimwave.audio.Source.Whisper); rule.onNodeWithText("From K1ABC in FN42").assertIsDisplayed(); shot("light-e-am")
         band("30 m"); assertEquals(Mode.USB, rig.mode.value); assertEquals("10138.7", rig.dialText()); assertEquals(Program.WSPR, rig.program); assertFalse(rig.nudged)
         band("40 m"); assertEquals("7038.6", rig.dialText()); shot("light-e-40m")
+        // One tap to each usual spot, sideband and all. Anything else is still fine.
+        assertEquals(14, rig.presets(Program.WSPR).size); for (x in rig.presets(Program.WSPR).drop(1)) { ui { rig.use(x) }; assertTrue(rig.isAt(x)); assertEquals(Mode.USB, rig.mode.value); assertNull("${x.band.name}", rig.suggestion); assertFalse(rig.nudged) }
+        rule.onNodeWithText("20 m").performScrollTo(); tap("20 m"); assertEquals("14095.6", rig.dialText()); ui { rig.pickMode(Mode.LSB) }; assertEquals("WSPR on 20 m is usually 14095.6 USB", rig.suggestion); assertNull(rig.blocked)
+        for (p in listOf(Program.PICTURE, Program.TEXT)) { ui { rig.choose(p) }; for (x in rig.presets(p).drop(1)) { ui { rig.use(x) }; assertNull("$p ${x.band.name}", rig.suggestion); assertFalse("$p ${x.band.name}", rig.nudged) } }
+        ui { rig.choose(Program.PICTURE) }; assertEquals(listOf(Mode.LSB, Mode.USB), listOf("40 m", "20 m").map { n -> rig.presets(Program.PICTURE).first { it.band.name == n }.mode }); assertTrue(rig.presets(Program.MIC).isEmpty())
+        ui { rig.choose(Program.WSPR) }
         rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); shot("light-e-settings")
         rule.onNodeWithContentDescription("Reset Callsign").performClick(); rule.waitForIdle(); assertEquals("", rig.callsign.value); assertEquals("FN42", rig.grid.value)
     }
@@ -143,10 +155,29 @@ class AppTest {
         band("20 m"); assertEquals(Mode.USB, rig.mode.value); ui { rig.tune(14230e3); rig.choose(Program.MIC); rig.pickTab(Tab.DIGITAL) }
         assertEquals(Program.TEXT, rig.program); assertEquals(Mode.LSB, rig.mode.value); assertEquals("14088", rig.dialText())
         ui { rig.pickTab(Tab.SOUND) }; assertEquals(Program.MIC, rig.program); assertEquals(Mode.USB, rig.mode.value); assertEquals("14230", rig.dialText())
-        band("30 m"); assertNotNull(rig.blocked); assertTrue(rig.modes().isEmpty()); ui { rig.pickTab(Tab.MORSE) }; assertNull(rig.blocked)
-        ui { rig.pickTab(Tab.SOUND); assertTrue(rig.enter(7050.0)!!.contains("7128 to 7300")); assertTrue(rig.enter(10120.0)!!.contains("30 m")); assertNull(rig.enter(7200.0)) }; assertEquals(Mode.LSB, rig.mode.value)
+        band("30 m"); assertNull(rig.blocked); assertEquals("30 m is usually Morse and text", rig.suggestion)
         for (b in com.wimwave.dsp.Bands.all) for (t in Tab.entries) for (p in Program.entries.filter { it.tab == t }) { ui { rig.pickBand(b); rig.pickTab(t); rig.choose(p) }
-            if (rig.modes().isEmpty()) assertNotNull(rig.blocked) else { assertTrue("${b.name} $p", rig.mode.value in rig.modes()); assertTrue("${b.name} $p ${rig.dial.value}", b.fits(rig.dial.value, rig.mode.value, p.data)) } }
+            assertTrue("${b.name} $p", rig.mode.value in rig.modes); assertTrue("${b.name} $p ${rig.dial.value}", rig.dial.value in b) }
+    }
+
+    /** Pretends the keyboard is up, or not. */
+    private fun keyboard(px: Int) = ui { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView,
+        androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, px)).setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), px > 0).build()) }
+
+    /** Whatever is being typed has to stay between the top of the page and the keyboard. */
+    @Test fun typingStaysInSight() {
+        val kb = 920; tap("Get started"); tap("Open the dial"); val tall = rule.onAllNodes(isRoot())[0].fetchSemanticsNode().size.height
+        fun clear(label: String, name: String) { rule.mainClock.advanceTimeBy(1200); rule.waitForIdle(); val n = rule.onNodeWithText(label).fetchSemanticsNode(); val b = n.boundsInRoot
+            println("TYPING $name: field ${b.top.toInt()} to ${b.bottom.toInt()}, keyboard from ${tall - kb}"); assertTrue("$name $b", b.height >= n.size.height - 2 && b.top >= 0 && b.bottom <= tall - kb); rule.onAllNodes(isRoot())[0].captureRoboImage("build/shots/light-k-$name.png") }
+        tap("Digital"); rule.onNodeWithText("Text to send").performClick(); keyboard(kb); clear("Text to send", "text")
+        ui { rig.text.value = "CQ CQ CQ DE K1ABC K1ABC K1ABC. THE WEATHER HERE IS COLD AND CLEAR AND THE BAND IS WIDE OPEN. HOW COPY? " .repeat(2) }; clear("Text to send", "long")
+        rule.onNodeWithText("Transmit").assertIsDisplayed(); keyboard(0); rule.mainClock.advanceTimeBy(800); rule.onNodeWithContentDescription("Tuning dial").assertIsDisplayed()
+        tap("Morse"); rule.onNodeWithText("Message").performClick(); keyboard(kb); clear("Message", "morse"); keyboard(0); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("1000").performClick(); keyboard(kb); clear("Frequency in kHz", "frequency")
+        rule.onNodeWithText("Frequency in kHz").performTextInput("9999999"); tap("Go"); clear("Frequency in kHz", "wrong"); tap("Cancel"); keyboard(0)
+        rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Add")[0].performClick(); keyboard(kb); clear("Callsign", "callsign"); clear("Grid square", "grid")
+        rule.onNodeWithText("Callsign").performTextInput("k1abc"); rule.onNodeWithText("Grid square").performTextInput("fn42"); tap("Save"); assertEquals("K1ABC", rig.callsign.value); assertEquals("FN42", rig.grid.value)
+        keyboard(0); tap("Enter a value"); keyboard(kb); clear("Lines a second", "rate"); tap("Cancel")
     }
 
     @Test fun stepKeysOnTheDial() {

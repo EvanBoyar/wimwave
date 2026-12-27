@@ -33,7 +33,8 @@ radio and listening with the phone's mic.
 
 ## Text and pictures
 
-These, and WSPR, are in the app's Digital tab.
+These, and WSPR, are in the app's Digital tab. Each has a row of usual spots: one tap sets the band, frequency and sideband
+that hams normally use for it. The dial still goes anywhere from 100 kHz to 60 MHz.
 
 - **Text** goes out as [RTTY](https://en.wikipedia.org/wiki/Radioteletype), 45.45 baud with 170 Hz shift. Play the radio's
   sound into a decoder such as [fldigi](http://www.w1hkj.com/). Mark is the lower tone, 2125 Hz, so some decoders need
