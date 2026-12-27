@@ -91,6 +91,8 @@ class Rig(private val app: Application) {
     val grid = Setting("grid", "", { it })
     // Transmitting
     val autoStop = Setting("autoStop", 3, { it.toIntOrNull() })
+    /** Turn the screen all the way up while the stripes are showing. */
+    val fullBrightness = Setting("fullBrightness", true, { it.toBooleanStrictOrNull() })
     /** Drive the two halves of the screen in opposite directions. */
     val halves = Setting("halves", false, { it.toBooleanStrictOrNull() })
     val beaconFirst = Setting("beaconFirst", false, { it.toBooleanStrictOrNull() })
@@ -282,7 +284,7 @@ class Rig(private val app: Application) {
     fun resetDial() { places.clear(); band.reset(); mode.reset(); dial.reset(); settle(fresh = false) }
 
     fun resetAll() {
-        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, halves, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
+        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, fullBrightness, halves, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
         last.values.forEach { it.reset() }
         resetRate(); resetDial()
     }

@@ -84,6 +84,8 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
             if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             else if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             preferredDisplayModeId = rig.panel.modeId
+            // Only for this window, so the phone goes back to its own brightness as soon as it closes.
+            if (rig.fullBrightness.value) screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
         }
         val rail = (RAIL_WIDTH_DP * resources.displayMetrics.density).roundToInt()
         val stripes = SurfaceView(this).apply {

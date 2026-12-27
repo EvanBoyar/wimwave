@@ -63,6 +63,8 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Group("Transmitting")
             Item("Start with the beacon", "Find it by ear first, then switch to your sound", rig.beaconFirst.changed, rig.beaconFirst::reset) { Toggle(rig.beaconFirst) }
             HorizontalDivider(color = f.line)
+            Item("Full brightness", "Turns the screen all the way up while it's sending", rig.fullBrightness.changed, rig.fullBrightness::reset) { Toggle(rig.fullBrightness) }
+            HorizontalDivider(color = f.line)
             Item("Repeat messages", "Keeps sending text or Morse until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
             HorizontalDivider(color = f.line)
             Item("Stop automatically", "Rests the screen if you forget", rig.autoStop.changed, rig.autoStop::reset)

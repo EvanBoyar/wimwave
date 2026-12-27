@@ -180,6 +180,16 @@ class AppTest {
         keyboard(0); tap("Enter a value"); keyboard(kb); clear("Lines a second", "rate"); tap("Cancel")
     }
 
+    /** Full brightness belongs to the transmit screen alone, and only when it's wanted. */
+    @Test fun brightness() {
+        fun whileSending(): Float { val c = org.robolectric.Robolectric.buildActivity(OnAirActivity::class.java).create(); return c.get().window.attributes.screenBrightness.also { c.destroy() } }
+        ui { rig.start(Job.SEND) }; assertTrue(rig.fullBrightness.value); assertEquals(1f, whileSending(), 0f)
+        tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Full brightness").performScrollTo(); shot("light-m-brightness")
+        ui { rig.fullBrightness.value = false }; assertEquals(-1f, whileSending(), 0f); assertEquals(-1f, rule.activity.window.attributes.screenBrightness, 0f)
+        rule.onNodeWithContentDescription("Reset Full brightness").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(rig.fullBrightness.value)
+    }
+
     @Test fun rangeExperiment() {
         tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
         rule.onNodeWithText("Play the test").performScrollTo(); shot("light-l-range"); tap("Play the test"); assertNotNull(opened()); assertEquals(Job.COMPARE, rig.job)
