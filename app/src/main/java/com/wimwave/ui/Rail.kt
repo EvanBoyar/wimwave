@@ -91,7 +91,7 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
                     Text(l.title, style = Type.small, color = if (on) f.lettering else f.quiet, textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(18.dp))
-                Text("Listen at ${rig.beaconSpots.joinToString(", ") { (it / 1000).roundToInt().toString() }} kHz", style = Type.small, color = f.quiet, textAlign = TextAlign.Center)
+                Text("Listen near ${rig.testSpots.joinToString(", then ") { (it / 1000).roundToInt().toString() }} kHz", style = Type.small, color = f.quiet, textAlign = TextAlign.Center)
                 Spacer(Modifier.weight(1f))
             }
             Job.FIND_BEACON -> {

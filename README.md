@@ -58,9 +58,8 @@ A radio wave at 1 MHz is 300 m long, so a phone is far too small to launch one. 
 field, which falls off as the cube of distance: twice as far takes 18 dB more signal. Two things help.
 
 - **Modes that need less signal.** WSPR can be read tens of dB below the point where sound disappears.
-- **Stripe layout (experiment).** In theory, driving the two halves of the screen in opposition should make a loop that
-  reaches further. On a Pixel 11 it sounded no different, so Settings has a test that plays several layouts to find out
-  which part of the phone the signal really comes from.
+- **Column timing (experiment).** Many phone panels drive their odd columns first and the even ones a moment later. The two
+  sets then partly cancel at some frequencies. Settings has a listening test for it.
 
 ## Layout
 

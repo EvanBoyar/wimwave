@@ -232,14 +232,16 @@ class ScreenTxTest {
         assertFalse(Bands.all.first { it.name == "10 m" }.fits(28500e3, Mode.FM))
     }
 
-    /** The listening test counts out which layout is playing, and gives every one the same lines otherwise. */
+    /** The listening test counts out which layout is playing, and is equally strong at both of its listening places. */
     @Test fun layoutTestTakesTurns() {
-        val t = LayoutTest(2450, 2424, 120.0); val b = ByteArray(2424); val turn = 420; val kinds = LayoutTest.ORDER.size; val loud = List(kinds) { DoubleArray(turn) }
-        repeat(2 * kinds * turn) { k -> t.render(b) { 0f }; assertEquals(LayoutTest.ORDER[k / turn % kinds], t.layout)
-            // How far the lines swing past their resting level shows whether a beep is on.
-            if (k < kinds * turn) loud[k / turn][k % turn] = b.maxOf { it.toInt() and 255 }.toDouble() }
-        fun beeps(d: DoubleArray) = (1 until 160).count { d[it] > 220 && d[it - 1] <= 220 } + if (d[0] > 220) 1 else 0
-        for (i in 0 until kinds) { assertEquals(i + 1, beeps(loud[i])); for (k in 172 until 356) assertEquals(loud[0][k], loud[i][k], 12.0); assertTrue(loud[i][300] > 220); assertTrue(loud[i][400] < 200) }
-        assertEquals(listOf(0, 1, 2, 3, 4), listOf(Layout.WHOLE, Layout.HALVES, Layout.FINE, Layout.LEFT, Layout.RIGHT).map { it.ordinal })
+        val t = LayoutTest(2450, 2424, 120.0); val b = ByteArray(2424); val turn = 396; val v = FloatArray(turn * 2 * 2450)
+        repeat(2 * turn) { k -> t.render(b) { 0f }; assertEquals(LayoutTest.ORDER[k / turn], t.layout); for (y in 0 until 2424) v[k * 2450 + y] = (b[y].toInt() and 255) / 255f }
+        assertEquals(listOf(940e3, 1118e3), t.spots)
+        val heard = t.spots.map { f -> val (re, im) = air(v, f, 4500.0); DoubleArray(re.size) { hypot(re[it], im[it]) } }
+        val per = 49000 / 100       // samples in 10 ms
+        fun swing(e: DoubleArray, ms: Int): Double { val i = ms / 10 * per; val part = e.copyOfRange(i, i + 5 * per); return (part.max() - part.min()) / part.average() }
+        for (e in heard) for (which in 0..1) { val start = which * 3300
+            assertTrue(swing(e, start + 50) > 1); assertEquals(which == 1, swing(e, start + 350) > 1); assertTrue(swing(e, start + 700) < 1); assertTrue(swing(e, start + 2000) > 1); assertTrue(swing(e, start + 3100) < 1) }
+        val (a, c) = heard.map { e -> e.copyOfRange(200 * per, 280 * per).average() }; println("LAYOUT TEST levels %.1f dB apart".format(20 * log10(a / c))); assertEquals(0.0, 20 * log10(a / c), 3.0)
     }
 }

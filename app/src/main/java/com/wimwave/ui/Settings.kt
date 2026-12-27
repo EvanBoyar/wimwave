@@ -63,7 +63,7 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Group("Transmitting")
             Item("Start with the beacon", "Find it by ear first, then switch to your sound", rig.beaconFirst.changed, rig.beaconFirst::reset) { Toggle(rig.beaconFirst) }
             HorizontalDivider(color = f.line)
-            Item("Full brightness", "Turns the screen all the way up while it's sending", rig.fullBrightness.changed, rig.fullBrightness::reset) { Toggle(rig.fullBrightness) }
+            Item("Full brightness", "Turns the screen up while sending", rig.fullBrightness.changed, rig.fullBrightness::reset) { Toggle(rig.fullBrightness) }
             HorizontalDivider(color = f.line)
             Item("Repeat messages", "Keeps sending text or Morse until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
             HorizontalDivider(color = f.line)
@@ -71,10 +71,9 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Keys(listOf(3, 10, 30), rig.autoStop.value, { "$it min" }) { rig.autoStop.value = it }
 
             Group("Range experiment")
-            Item("Stripe layout", if (rig.halves.value) "The two halves work against each other" else "The whole screen works together", rig.halves.changed, rig.halves::reset)
-            Keys(listOf(false, true), rig.halves.value, { if (it) "Halves" else "Whole" }) { rig.halves.value = it }
-            Text("Halves may carry further on some phones. The test below plays four layouts to find out where your phone's signal comes from. Hold the radio still, a little above the screen, and count the beeps before each tone: 1 is the whole screen, 2 is every other column, 3 is the left half and 4 is the right half.",
-                style = Type.small, color = f.quiet, modifier = Modifier.padding(top = 10.dp))
+            val (low, high) = rig.testSpots.map { (it / 1000).roundToInt() }
+            Text("Finds out whether your screen drives its odd and even columns at different moments. If it does, some frequencies are weaker than they need to be. Listen near $low kHz, then near $high. At each one, notice which tone is louder: the one after one beep, or the one after two.",
+                style = Type.small, color = f.quiet)
             QuietButton("Play the test", Modifier.offset(x = (-12).dp)) { rig.start(Job.COMPARE) }
 
             Spacer(Modifier.height(32.dp))

@@ -25,13 +25,9 @@ object ScreenTiming {
 /** Ways to share the lines out across the width of the screen. The order is the one the drawing code uses. */
 enum class Layout(val title: String) {
     /** Every column together. */
-    WHOLE("Whole screen"),
-    /** The right half opposite to the left. */
-    HALVES("Halves"),
-    /** Each column opposite to its neighbour. If the column wires make the signal, this all but silences it. */
-    FINE("Every other column"),
-    LEFT("Left half only"),
-    RIGHT("Right half only"),
+    WHOLE("All columns alike"),
+    /** Each column opposite to its neighbour. */
+    FINE("Every other column flipped"),
 }
 
 /** Something that fills one frame of line levels at a time. */
@@ -90,15 +86,19 @@ class LineSweep(private val stationHz: Double, private val height: Int, private 
 }
 
 /** The beacon and a transmission on the same screen, one at a time, switched without a break. */
-class BeaconAndSend(private val beacon: FrameSource, private val send: FrameSource, sending: Boolean, override val layout: Layout = Layout.WHOLE) : FrameSource {
+class BeaconAndSend(private val beacon: FrameSource, private val send: FrameSource, sending: Boolean) : FrameSource {
     override val baseRate = send.baseRate
     @Volatile var sending = sending
     override fun render(out: ByteArray, next: () -> Float) = (if (sending) send else beacon).render(out, next)
 }
 
 /**
- * Plays the beacon in several layouts, over and over, to find out which part of the phone the signal comes from. Beeps
- * count out which one it is, and a steady tone follows for judging how loud it is.
+ * Finds out whether the panel drives its odd and even columns at different moments. It plays a tone with all columns
+ * alike and then with every other one flipped. Beeps count out which.
+ *
+ * If all columns change together, flipping half of them silences the signal. If the even ones change half a line later,
+ * then near odd multiples of the line rate the flipped layout wins, near even ones the plain layout does, and on the
+ * beacon's own spots, halfway between, they tie. So this is heard near the third and the fourth, which should disagree.
  */
 class LayoutTest(private val lines: Int, private val height: Int, private val refresh: Double) : FrameSource {
     override val baseRate = (lines * refresh).roundToInt()
@@ -107,25 +107,29 @@ class LayoutTest(private val lines: Int, private val height: Int, private val re
     /** Which of [ORDER] is playing. */
     @Volatile var playing = 0; private set
     override val layout get() = ORDER[playing]
+    /** Where to listen: just above one multiple of the line rate, and the same distance below the next. */
+    val spots = baseRate.toDouble().let { listOf(ABOVE, 4 * it - (ABOVE - 3 * it)) }
+    private val carrier = Nco(ABOVE - 3 * baseRate, baseRate)
     private val key = KeyShaper(baseRate)
     private val tone = Nco(700.0, baseRate)
-    private var n = 0L
 
     override fun render(out: ByteArray, next: () -> Float) {
         val at = frame % turn
         playing = frame++ / turn % ORDER.size
         for (y in 0 until lines) {
             tone.next()
+            carrier.next()
             val ms = ((at + y / lines.toDouble()) * 1000 / refresh).toInt()
-            val beep = key.next(ms % 300 < 150 && ms / 300 <= playing || ms in 1400 until 3000)
-            val v = (if (n++ % 2 == 0L) 1 else -1) * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
+            val beep = key.next(ms % 300 < 150 && ms / 300 <= playing || ms in 900 until 2900)
+            val v = carrier.c * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
             if (y < height) out[y] = (127.5 + 127.5 * v).roundToInt().coerceIn(0, 255).toByte()
         }
     }
 
     companion object {
-        const val TURN_MS = 3500
-        val ORDER = listOf(Layout.WHOLE, Layout.FINE, Layout.LEFT, Layout.RIGHT)
+        const val TURN_MS = 3300
+        const val ABOVE = 940e3
+        val ORDER = listOf(Layout.WHOLE, Layout.FINE)
     }
 }
 

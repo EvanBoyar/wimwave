@@ -193,7 +193,6 @@ class AppTest {
     @Test fun rangeExperiment() {
         tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
         rule.onNodeWithText("Play the test").performScrollTo(); shot("light-l-range"); tap("Play the test"); assertNotNull(opened()); assertEquals(Job.COMPARE, rig.job)
-        tap("Halves"); assertTrue(rig.halves.value); rule.onNodeWithContentDescription("Reset Stripe layout").performScrollTo().performClick(); rule.waitForIdle(); assertFalse(rig.halves.value)
     }
 
     @Test fun stepKeysOnTheDial() {

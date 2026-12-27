@@ -27,7 +27,6 @@ import com.wimwave.audio.SampleFeed
 import com.wimwave.dsp.BeaconAndSend
 import com.wimwave.dsp.FrameSource
 import com.wimwave.dsp.LineMeter
-import com.wimwave.dsp.Layout
 import com.wimwave.dsp.LayoutTest
 import com.wimwave.dsp.LinePattern
 import com.wimwave.dsp.LineSweep
@@ -224,7 +223,7 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
                 Job.COMPARE -> LayoutTest(rig.lines.value, height, refresh).also { compare = it }
                 Job.FIND_BEACON -> ScreenFrames(rig.lines.value, height, null, refresh)
                 else -> BeaconAndSend(ScreenFrames(rig.lines.value, height, null, refresh),
-                    ScreenFrames(rig.lines.value, height, rig.modulator().also { modulator = it }, refresh), state.sending, if (rig.halves.value) Layout.HALVES else Layout.WHOLE).also { program = it }
+                    ScreenFrames(rig.lines.value, height, rig.modulator().also { modulator = it }, refresh), state.sending).also { program = it }
             }
             val f = SampleFeed(if (program != null) rig.source() else null, frames.baseRate)
             f.start()

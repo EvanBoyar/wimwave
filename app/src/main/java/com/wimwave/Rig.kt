@@ -18,6 +18,7 @@ import com.wimwave.audio.Source
 import com.wimwave.dsp.Band
 import com.wimwave.dsp.Bands
 import com.wimwave.dsp.Data
+import com.wimwave.dsp.LayoutTest
 import com.wimwave.dsp.Mode
 import com.wimwave.dsp.Modulator
 import com.wimwave.dsp.Morse
@@ -93,8 +94,6 @@ class Rig(private val app: Application) {
     val autoStop = Setting("autoStop", 3, { it.toIntOrNull() })
     /** Turn the screen all the way up while the stripes are showing. */
     val fullBrightness = Setting("fullBrightness", true, { it.toBooleanStrictOrNull() })
-    /** Drive the two halves of the screen in opposite directions. */
-    val halves = Setting("halves", false, { it.toBooleanStrictOrNull() })
     val beaconFirst = Setting("beaconFirst", false, { it.toBooleanStrictOrNull() })
     // How fast the screen draws. Starts from the display timing in Google's kernel source.
     val lines = Setting("lines", ScreenTiming.defaultLines(Build.DEVICE, panel.physicalHeight), { it.toIntOrNull() })
@@ -266,6 +265,9 @@ class Rig(private val app: Application) {
     /** Slowest and fastest a panel this tall could plausibly draw. */
     val rateLimits: ClosedFloatingPointRange<Double> get() = panel.physicalHeight.let { it * refresh.default..it * refresh.default * 1.4 }
 
+    /** Where the column test can be heard. */
+    val testSpots: List<Double> get() = LayoutTest(lines.value, panel.physicalHeight, refresh.value).spots
+
     fun saveMeasurement(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "measured")
 
     /** Uses a typed line rate exactly as given. Returns what to say if it can't be right. */
@@ -284,7 +286,7 @@ class Rig(private val app: Application) {
     fun resetDial() { places.clear(); band.reset(); mode.reset(); dial.reset(); settle(fresh = false) }
 
     fun resetAll() {
-        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, fullBrightness, halves, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
+        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, fullBrightness, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
         last.values.forEach { it.reset() }
         resetRate(); resetDial()
     }
