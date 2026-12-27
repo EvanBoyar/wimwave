@@ -80,6 +80,7 @@ class LineRenderer(
         GLES30.glUseProgram(p)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(p, "height"), height)
         layout = GLES30.glGetUniformLocation(p, "layoutKind")
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(p, "width"), width)
         val tex = IntArray(1)
         GLES30.glGenTextures(1, tex, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
@@ -133,10 +134,12 @@ precision highp int;
 uniform highp sampler2D levels;
 uniform int height;
 uniform int layoutKind;
+uniform int width;
 out vec4 color;
 void main() {
     float v = texelFetch(levels, ivec2(0, height - 1 - int(gl_FragCoord.y)), 0).r;
-    if (layoutKind == 1 && int(gl_FragCoord.x) % 2 == 1) v = 1.0 - v;
+    int strips = layoutKind == 1 ? 2 : layoutKind == 2 ? 4 : 1;
+    if (int(gl_FragCoord.x) * strips / width % 2 == 1) v = 1.0 - v;
     color = vec4(vec3(v), 1.0);
 }"""
     }

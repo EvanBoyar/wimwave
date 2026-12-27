@@ -72,7 +72,7 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
 
             Group("Range experiment")
             val (low, high) = rig.testSpots.map { (it / 1000).roundToInt() }
-            Text("Finds out whether your screen drives its odd and even columns at different moments. If it does, some frequencies are weaker than they need to be. Listen near $low kHz, then near $high. At each one, notice which tone is louder: the one after one beep, or the one after two.",
+            Text("Plays three stripe layouts in turn to find the one that carries furthest. Tune near $low kHz or $high kHz. One beep is the whole screen, two is halves and three is quarters. Move your radio away slowly, and stand it up and turn it as you go, since each layout may favor a different angle.",
                 style = Type.small, color = f.quiet)
             QuietButton("Play the test", Modifier.offset(x = (-12).dp)) { rig.start(Job.COMPARE) }
 

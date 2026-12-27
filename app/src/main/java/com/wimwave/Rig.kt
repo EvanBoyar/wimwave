@@ -265,7 +265,7 @@ class Rig(private val app: Application) {
     /** Slowest and fastest a panel this tall could plausibly draw. */
     val rateLimits: ClosedFloatingPointRange<Double> get() = panel.physicalHeight.let { it * refresh.default..it * refresh.default * 1.4 }
 
-    /** Where the column test can be heard. */
+    /** Where the layout test can be heard. */
     val testSpots: List<Double> get() = LayoutTest(lines.value, panel.physicalHeight, refresh.value).spots
 
     fun saveMeasurement(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "measured")

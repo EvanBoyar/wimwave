@@ -25,9 +25,11 @@ object ScreenTiming {
 /** Ways to share the lines out across the width of the screen. The order is the one the drawing code uses. */
 enum class Layout(val title: String) {
     /** Every column together. */
-    WHOLE("All columns alike"),
-    /** Each column opposite to its neighbour. */
-    FINE("Every other column flipped"),
+    WHOLE("Whole screen"),
+    /** The right half opposite to the left, so current has to cross between them and make a loop. */
+    HALVES("Halves"),
+    /** Four strips, each opposite to its neighbours: smaller loops that partly cancel. */
+    QUARTERS("Quarters"),
 }
 
 /** Something that fills one frame of line levels at a time. */
@@ -93,12 +95,11 @@ class BeaconAndSend(private val beacon: FrameSource, private val send: FrameSour
 }
 
 /**
- * Finds out whether the panel drives its odd and even columns at different moments. It plays a tone with all columns
- * alike and then with every other one flipped. Beeps count out which.
+ * Compares layouts by ear, to find the one that carries furthest. Beeps count out which is playing and a steady tone
+ * follows.
  *
- * If all columns change together, flipping half of them silences the signal. If the even ones change half a line later,
- * then near odd multiples of the line rate the flipped layout wins, near even ones the plain layout does, and on the
- * beacon's own spots, halfway between, they tie. So this is heard near the third and the fourth, which should disagree.
+ * It stays away from the beacon's own spots, halfway between multiples of the line rate. Turning columns bright for dark
+ * makes no difference there on a Pixel 11, though it silences the signal elsewhere, so layouts can't be compared there.
  */
 class LayoutTest(private val lines: Int, private val height: Int, private val refresh: Double) : FrameSource {
     override val baseRate = (lines * refresh).roundToInt()
@@ -120,16 +121,16 @@ class LayoutTest(private val lines: Int, private val height: Int, private val re
             tone.next()
             carrier.next()
             val ms = ((at + y / lines.toDouble()) * 1000 / refresh).toInt()
-            val beep = key.next(ms % 300 < 150 && ms / 300 <= playing || ms in 900 until 2900)
+            val beep = key.next(ms % 300 < 150 && ms / 300 <= playing || ms in 1100 until 3100)
             val v = carrier.c * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
             if (y < height) out[y] = (127.5 + 127.5 * v).roundToInt().coerceIn(0, 255).toByte()
         }
     }
 
     companion object {
-        const val TURN_MS = 3300
+        const val TURN_MS = 3500
         const val ABOVE = 940e3
-        val ORDER = listOf(Layout.WHOLE, Layout.FINE)
+        val ORDER = Layout.entries
     }
 }
 
