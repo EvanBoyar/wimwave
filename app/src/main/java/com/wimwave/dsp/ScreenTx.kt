@@ -22,16 +22,24 @@ object ScreenTiming {
         generateSequence(1) { it + 2 }.map { it * lineRate / 2 }.takeWhile { it <= maxHz }.toList()
 }
 
+/** Ways to share the lines out across the width of the screen. The order is the one the drawing code uses. */
+enum class Layout(val title: String) {
+    /** Every column together. */
+    WHOLE("Whole screen"),
+    /** The right half opposite to the left. */
+    HALVES("Halves"),
+    /** Each column opposite to its neighbour. If the column wires make the signal, this all but silences it. */
+    FINE("Every other column"),
+    LEFT("Left half only"),
+    RIGHT("Right half only"),
+}
+
 /** Something that fills one frame of line levels at a time. */
 interface FrameSource {
     /** Rate at which [render] wants input samples. */
     val baseRate: Int
-    /**
-     * Whether the right half of the screen should mirror the left, bright for dark. Driven all together, the currents
-     * in the panel run up the screen and straight back beneath it, and from a distance they cancel. Driven in
-     * opposition, they have to cross from one half to the other, which makes a loop that reaches further.
-     */
-    val halves: Boolean get() = false
+    /** Which columns carry the lines as they are, which carry them bright for dark, and which sit still. */
+    val layout: Layout get() = Layout.WHOLE
     fun render(out: ByteArray, next: () -> Float)
 }
 
@@ -82,38 +90,43 @@ class LineSweep(private val stationHz: Double, private val height: Int, private 
 }
 
 /** The beacon and a transmission on the same screen, one at a time, switched without a break. */
-class BeaconAndSend(private val beacon: FrameSource, private val send: FrameSource, sending: Boolean, override val halves: Boolean = false) : FrameSource {
+class BeaconAndSend(private val beacon: FrameSource, private val send: FrameSource, sending: Boolean, override val layout: Layout = Layout.WHOLE) : FrameSource {
     override val baseRate = send.baseRate
     @Volatile var sending = sending
     override fun render(out: ByteArray, next: () -> Float) = (if (sending) send else beacon).render(out, next)
 }
 
 /**
- * Plays the beacon with the screen whole and then in halves, over and over, so the two can be compared by ear: one
- * beep or two to say which it is, then a steady tone to listen for.
+ * Plays the beacon in several layouts, over and over, to find out which part of the phone the signal comes from. Beeps
+ * count out which one it is, and a steady tone follows for judging how loud it is.
  */
 class LayoutTest(private val lines: Int, private val height: Int, private val refresh: Double) : FrameSource {
     override val baseRate = (lines * refresh).roundToInt()
     private val turn = (refresh * TURN_MS / 1000).roundToInt()
     private var frame = 0
-    @Volatile override var halves = false; private set
+    /** Which of [ORDER] is playing. */
+    @Volatile var playing = 0; private set
+    override val layout get() = ORDER[playing]
     private val key = KeyShaper(baseRate)
     private val tone = Nco(700.0, baseRate)
     private var n = 0L
 
     override fun render(out: ByteArray, next: () -> Float) {
         val at = frame % turn
-        halves = frame++ / turn % 2 == 1
+        playing = frame++ / turn % ORDER.size
         for (y in 0 until lines) {
             tone.next()
             val ms = ((at + y / lines.toDouble()) * 1000 / refresh).toInt()
-            val beep = key.next(ms % 300 < 150 && ms / 300 < (if (halves) 2 else 1) || ms in 900 until 2700)
+            val beep = key.next(ms % 300 < 150 && ms / 300 <= playing || ms in 1400 until 3000)
             val v = (if (n++ % 2 == 0L) 1 else -1) * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
             if (y < height) out[y] = (127.5 + 127.5 * v).roundToInt().coerceIn(0, 255).toByte()
         }
     }
 
-    companion object { const val TURN_MS = 3200 }
+    companion object {
+        const val TURN_MS = 3500
+        val ORDER = listOf(Layout.WHOLE, Layout.FINE, Layout.LEFT, Layout.RIGHT)
+    }
 }
 
 /** Produces one frame of line levels at a time. With no modulator, it draws the beacon. */

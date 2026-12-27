@@ -232,14 +232,14 @@ class ScreenTxTest {
         assertFalse(Bands.all.first { it.name == "10 m" }.fits(28500e3, Mode.FM))
     }
 
-    /** The listening test takes turns, says which one it is, and gives both exactly the same signal otherwise. */
+    /** The listening test counts out which layout is playing, and gives every one the same lines otherwise. */
     @Test fun layoutTestTakesTurns() {
-        val t = LayoutTest(2450, 2424, 120.0); val b = ByteArray(2424); val turn = 384; val loud = List(2) { DoubleArray(turn) }
-        repeat(4 * turn) { k -> t.render(b) { 0f }; assertEquals(k / turn % 2 == 1, t.halves)
+        val t = LayoutTest(2450, 2424, 120.0); val b = ByteArray(2424); val turn = 420; val kinds = LayoutTest.ORDER.size; val loud = List(kinds) { DoubleArray(turn) }
+        repeat(2 * kinds * turn) { k -> t.render(b) { 0f }; assertEquals(LayoutTest.ORDER[k / turn % kinds], t.layout)
             // How far the lines swing past their resting level shows whether a beep is on.
-            if (k < 2 * turn) loud[k / turn][k % turn] = b.maxOf { it.toInt() and 255 }.toDouble() }
-        fun beeps(d: DoubleArray) = (1 until 108).count { d[it] > 220 && d[it - 1] <= 220 } + if (d[0] > 220) 1 else 0
-        assertEquals(1, beeps(loud[0])); assertEquals(2, beeps(loud[1]))
-        for (k in 112 until 320) { assertTrue(loud[0][k] > 220); assertEquals(loud[0][k], loud[1][k], 12.0) }; assertTrue(loud[0][350] < 200)
+            if (k < kinds * turn) loud[k / turn][k % turn] = b.maxOf { it.toInt() and 255 }.toDouble() }
+        fun beeps(d: DoubleArray) = (1 until 160).count { d[it] > 220 && d[it - 1] <= 220 } + if (d[0] > 220) 1 else 0
+        for (i in 0 until kinds) { assertEquals(i + 1, beeps(loud[i])); for (k in 172 until 356) assertEquals(loud[0][k], loud[i][k], 12.0); assertTrue(loud[i][300] > 220); assertTrue(loud[i][400] < 200) }
+        assertEquals(listOf(0, 1, 2, 3, 4), listOf(Layout.WHOLE, Layout.HALVES, Layout.FINE, Layout.LEFT, Layout.RIGHT).map { it.ordinal })
     }
 }

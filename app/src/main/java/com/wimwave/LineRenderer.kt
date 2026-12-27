@@ -31,7 +31,7 @@ class LineRenderer(
     private lateinit var context: EGLContext
     private lateinit var target: EGLSurface
     private val levels = ByteArray(height)
-    private var mirrorAt = 0
+    private var layout = 0
     private val upload = ByteBuffer.allocateDirect(height)
     private val period = 1e9 / refresh
     private var last = 0L
@@ -79,7 +79,8 @@ class LineRenderer(
         check(ok[0] == GLES30.GL_TRUE) { GLES30.glGetProgramInfoLog(p) }
         GLES30.glUseProgram(p)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(p, "height"), height)
-        mirrorAt = GLES30.glGetUniformLocation(p, "mirrorAt")
+        layout = GLES30.glGetUniformLocation(p, "layoutKind")
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(p, "middle"), width / 2)
         val tex = IntArray(1)
         GLES30.glGenTextures(1, tex, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
@@ -102,7 +103,7 @@ class LineRenderer(
         upload.clear()
         upload.put(levels).flip()
         GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, 1, height, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, upload)
-        GLES30.glUniform1i(mirrorAt, if (frames.halves) width / 2 else width)
+        GLES30.glUniform1i(layout, frames.layout.ordinal)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         // Aim each picture at its own refresh, so a late one doesn't push the rest back.
         EGLExt.eglPresentationTimeANDROID(display, target, time + (2 * period).toLong())
@@ -132,11 +133,18 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D levels;
 uniform int height;
-uniform int mirrorAt;
+uniform int layoutKind;
+uniform int middle;
 out vec4 color;
 void main() {
     float v = texelFetch(levels, ivec2(0, height - 1 - int(gl_FragCoord.y)), 0).r;
-    color = vec4(vec3(int(gl_FragCoord.x) < mirrorAt ? v : 1.0 - v), 1.0);
+    int x = int(gl_FragCoord.x);
+    bool left = x < middle;
+    if (layoutKind == 1 && !left) v = 1.0 - v;
+    if (layoutKind == 2 && x % 2 == 1) v = 1.0 - v;
+    if (layoutKind == 3 && !left) v = 0.5;
+    if (layoutKind == 4 && left) v = 0.5;
+    color = vec4(vec3(v), 1.0);
 }"""
     }
 }

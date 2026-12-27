@@ -71,9 +71,9 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Group("Range experiment")
             Item("Stripe layout", if (rig.halves.value) "The two halves work against each other" else "The whole screen works together", rig.halves.changed, rig.halves::reset)
             Keys(listOf(false, true), rig.halves.value, { if (it) "Halves" else "Whole" }) { rig.halves.value = it }
-            Text("Halves may carry further, depending on how your phone's screen is wired. To find out, play both in turn. One beep is whole and two is halves. Move your radio away slowly, turning it every way as you go, and keep the one you hear from furthest.",
+            Text("Halves may carry further on some phones. The test below plays four layouts to find out where your phone's signal comes from. Hold the radio still, a little above the screen, and count the beeps before each tone: 1 is the whole screen, 2 is every other column, 3 is the left half and 4 is the right half.",
                 style = Type.small, color = f.quiet, modifier = Modifier.padding(top = 10.dp))
-            QuietButton("Compare by ear", Modifier.offset(x = (-12).dp)) { rig.start(Job.COMPARE) }
+            QuietButton("Play the test", Modifier.offset(x = (-12).dp)) { rig.start(Job.COMPARE) }
 
             Spacer(Modifier.height(32.dp))
             QuietButton("Reset all settings", Modifier.offset(x = (-12).dp)) { confirm = true }

@@ -182,7 +182,7 @@ class AppTest {
 
     @Test fun rangeExperiment() {
         tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Compare by ear").performScrollTo(); shot("light-l-range"); tap("Compare by ear"); assertNotNull(opened()); assertEquals(Job.COMPARE, rig.job)
+        rule.onNodeWithText("Play the test").performScrollTo(); shot("light-l-range"); tap("Play the test"); assertNotNull(opened()); assertEquals(Job.COMPARE, rig.job)
         tap("Halves"); assertTrue(rig.halves.value); rule.onNodeWithContentDescription("Reset Stripe layout").performScrollTo().performClick(); rule.waitForIdle(); assertFalse(rig.halves.value)
     }
 
@@ -257,7 +257,7 @@ class RailTest {
     }
     @Test fun beacon() = rail("beacon", Job.BEACON) { _, s -> s.sending = false }
     @Test fun find() = rail("find", Job.FIND_BEACON)
-    @Test fun compare() = rail("compare", Job.COMPARE)
+    @Test fun compare() = rail("compare", Job.COMPARE) { _, s -> s.trying = 1 }
     @Test fun measure() = rail("measure", Job.MEASURE) { _, s -> s.progress = 0.62f }
     @Test fun match() = rail("match", Job.MATCH) { _, s -> s.trying = 2736 }
 }
