@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.wimwave.Job
 import com.wimwave.R
 import com.wimwave.Rig
 import com.wimwave.dialText
@@ -66,6 +67,13 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             HorizontalDivider(color = f.line)
             Item("Stop automatically", "Rests the screen if you forget", rig.autoStop.changed, rig.autoStop::reset)
             Keys(listOf(3, 10, 30), rig.autoStop.value, { "$it min" }) { rig.autoStop.value = it }
+
+            Group("Range experiment")
+            Item("Stripe layout", if (rig.halves.value) "The two halves work against each other" else "The whole screen works together", rig.halves.changed, rig.halves::reset)
+            Keys(listOf(false, true), rig.halves.value, { if (it) "Halves" else "Whole" }) { rig.halves.value = it }
+            Text("Halves may carry further, depending on how your phone's screen is wired. To find out, play both in turn. One beep is whole and two is halves. Move your radio away slowly, turning it every way as you go, and keep the one you hear from furthest.",
+                style = Type.small, color = f.quiet, modifier = Modifier.padding(top = 10.dp))
+            QuietButton("Compare by ear", Modifier.offset(x = (-12).dp)) { rig.start(Job.COMPARE) }
 
             Spacer(Modifier.height(32.dp))
             QuietButton("Reset all settings", Modifier.offset(x = (-12).dp)) { confirm = true }

@@ -52,6 +52,16 @@ bands it needs a receiver in USB, and a line rate that is exactly right, since W
 
 The message has to state a power, and the lowest it allows is 1 mW. The screen puts out far less than that.
 
+## Range
+
+A radio wave at 1 MHz is 300 m long, so a phone is far too small to launch one. Everything within about 50 m is the near
+field, which falls off as the cube of distance: twice as far takes 18 dB more signal. Two things help.
+
+- **Modes that need less signal.** WSPR can be read tens of dB below the point where sound disappears.
+- **Stripe layout (experiment).** With the whole screen driven together, the currents in the panel run back right beneath
+  themselves and cancel at a distance. Driving the halves in opposition should make a loop that doesn't. How much it helps
+  depends on the panel's wiring, so Settings has a listening test that plays both.
+
 ## Layout
 
 - `dsp/` signal processing and frequency planning, no Android dependencies

@@ -81,6 +81,18 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
                     if (!rig.onBeaconSpot || !rig.canSendOnBeacon) { Spacer(Modifier.height(10.dp)); RailButton("Send at ${rig.dialText()}") { onSend(false) } }
                 }
             }
+            Job.COMPARE -> {
+                Text("Comparing", style = Type.item, color = f.lettering)
+                Spacer(Modifier.height(18.dp))
+                Text("One beep", style = Type.item, color = f.lettering)
+                Text("Whole", style = Type.small, color = f.quiet)
+                Spacer(Modifier.height(12.dp))
+                Text("Two beeps", style = Type.item, color = f.lettering)
+                Text("Halves", style = Type.small, color = f.quiet)
+                Spacer(Modifier.height(18.dp))
+                Text("Listen at ${rig.beaconSpots.joinToString(", ") { (it / 1000).roundToInt().toString() }} kHz", style = Type.small, color = f.quiet, textAlign = TextAlign.Center)
+                Spacer(Modifier.weight(1f))
+            }
             Job.FIND_BEACON -> {
                 Text("Turn the radio's dial slowly", style = Type.item, color = f.lettering, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(14.dp))

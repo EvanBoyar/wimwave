@@ -27,6 +27,7 @@ import com.wimwave.audio.SampleFeed
 import com.wimwave.dsp.BeaconAndSend
 import com.wimwave.dsp.FrameSource
 import com.wimwave.dsp.LineMeter
+import com.wimwave.dsp.LayoutTest
 import com.wimwave.dsp.LinePattern
 import com.wimwave.dsp.LineSweep
 import com.wimwave.dsp.Modulator
@@ -52,7 +53,7 @@ class OnAirState(val job: Job) {
     var left by mutableStateOf<Int?>(null)
     /** The controls cover part of the signal, so while sending they step aside until the stripes are tapped. */
     var controls by mutableStateOf(true)
-    val guided get() = job != Job.SEND && job != Job.BEACON
+    val guided get() = job != Job.SEND && job != Job.BEACON && job != Job.COMPARE
 }
 
 /**
@@ -215,9 +216,10 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
             val frames: FrameSource = when (state.job) {
                 Job.MEASURE -> LinePattern(height, refresh)
                 Job.MATCH -> LineSweep(rig.station, height, refresh).also { sweep = it }
+                Job.COMPARE -> LayoutTest(rig.lines.value, height, refresh)
                 Job.FIND_BEACON -> ScreenFrames(rig.lines.value, height, null, refresh)
                 else -> BeaconAndSend(ScreenFrames(rig.lines.value, height, null, refresh),
-                    ScreenFrames(rig.lines.value, height, rig.modulator().also { modulator = it }, refresh), state.sending).also { program = it }
+                    ScreenFrames(rig.lines.value, height, rig.modulator().also { modulator = it }, refresh), state.sending, rig.halves.value).also { program = it }
             }
             val f = SampleFeed(if (program != null) rig.source() else null, frames.baseRate)
             f.start()

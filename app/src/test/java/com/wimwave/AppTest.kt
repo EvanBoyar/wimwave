@@ -180,6 +180,12 @@ class AppTest {
         keyboard(0); tap("Enter a value"); keyboard(kb); clear("Lines a second", "rate"); tap("Cancel")
     }
 
+    @Test fun rangeExperiment() {
+        tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Compare by ear").performScrollTo(); shot("light-l-range"); tap("Compare by ear"); assertNotNull(opened()); assertEquals(Job.COMPARE, rig.job)
+        tap("Halves"); assertTrue(rig.halves.value); rule.onNodeWithContentDescription("Reset Stripe layout").performScrollTo().performClick(); rule.waitForIdle(); assertFalse(rig.halves.value)
+    }
+
     @Test fun stepKeysOnTheDial() {
         tap("Get started"); tap("Open the dial"); ui { rig.tune(1030e3) }; shot("light-c-1030")
         tap("0.1 kHz"); rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle(); assertEquals("1030.1", rig.dialText()); shot("light-c-fine")
@@ -251,6 +257,7 @@ class RailTest {
     }
     @Test fun beacon() = rail("beacon", Job.BEACON) { _, s -> s.sending = false }
     @Test fun find() = rail("find", Job.FIND_BEACON)
+    @Test fun compare() = rail("compare", Job.COMPARE)
     @Test fun measure() = rail("measure", Job.MEASURE) { _, s -> s.progress = 0.62f }
     @Test fun match() = rail("match", Job.MATCH) { _, s -> s.trying = 2736 }
 }

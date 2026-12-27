@@ -50,7 +50,7 @@ enum class Program(val tab: Tab, val title: String, val about: String, val data:
 }
 
 /** What the full-screen transmitter is there to do. */
-enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH }
+enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH, COMPARE }
 
 /** How a job ended, when the main screen needs to react. */
 sealed interface Outcome {
@@ -91,6 +91,8 @@ class Rig(private val app: Application) {
     val grid = Setting("grid", "", { it })
     // Transmitting
     val autoStop = Setting("autoStop", 3, { it.toIntOrNull() })
+    /** Drive the two halves of the screen in opposite directions. */
+    val halves = Setting("halves", false, { it.toBooleanStrictOrNull() })
     val beaconFirst = Setting("beaconFirst", false, { it.toBooleanStrictOrNull() })
     // How fast the screen draws. Starts from the display timing in Google's kernel source.
     val lines = Setting("lines", ScreenTiming.defaultLines(Build.DEVICE, panel.physicalHeight), { it.toIntOrNull() })
@@ -280,7 +282,7 @@ class Rig(private val app: Application) {
     fun resetDial() { places.clear(); band.reset(); mode.reset(); dial.reset(); settle(fresh = false) }
 
     fun resetAll() {
-        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
+        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, halves, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
         last.values.forEach { it.reset() }
         resetRate(); resetDial()
     }
