@@ -9,10 +9,16 @@ import kotlin.math.roundToInt
  */
 object ScreenTiming {
     /**
-     * Lines per frame including the blank ones. The Pixel 11 (cubs) has two panels in Google's kernel source:
-     * 2424 + 8 + 2 + 16 = 2450 and 2424 + 12 + 4 + 15 = 2455. Other phones get a typical blanking interval.
+     * Lines per frame including the blank ones. A Pixel 11 (cubs) measured with an SSB radio draws 2472, which isn't
+     * what its driver's timings add up to. Other phones get a typical blanking interval.
      */
-    fun defaultLines(device: String, height: Int): Int = if (device == "cubs") 2450 else height + 26
+    fun defaultLines(device: String, height: Int): Int = if (device == "cubs") 2472 else height + 26
+
+    /** The same Pixel 11 refreshes a little slower than the 120 Hz it reports, and drifts about 0.02% either way. */
+    fun defaultRefresh(device: String, reported: Double): Double = if (device == "cubs" && reported in 119.0..121.0) 119.85 else reported
+
+    /** The highest frequency where SSB is worth trying, or null if there is no known limit. The Pixel 11's screen clock jitters, which smears a tone in proportion to the frequency squared. */
+    fun ssbLimit(device: String): Double? = if (device == "cubs") 300e3 else null
 
     /** Leaves a little room below half the line rate, where a signal meets its own mirror image. */
     fun topHz(lineRate: Double) = lineRate * 0.485

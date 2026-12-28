@@ -55,7 +55,7 @@ class AppTest {
         shot("$theme-1-welcome")
         tap("Get started"); shot("$theme-2-how")
         tap("Open the dial"); assertTrue(rig.welcomed.value); shot("$theme-3-main")
-        assertEquals(294000.0, rig.lineRate, 0.01); assertEquals(1000e3, rig.plan.rfHz, 0.5)
+        assertEquals(2472 * 119.85, rig.lineRate, 0.01); assertEquals(1000e3, rig.plan.rfHz, 0.5)
         tap("Audio file"); shot("$theme-4-file"); rule.onNodeWithText("Transmit").assertIsNotEnabled()
         tap("Morse"); shot("$theme-5-cw"); tap("Digital"); shot("$theme-5b-digital"); tap("Sound"); assertEquals(Program.FILE, rig.program)
         rule.onNodeWithContentDescription("Settings").performClick()
@@ -96,7 +96,8 @@ class AppTest {
         ui { rig.pickBand(com.wimwave.dsp.Bands.all[0]); assertNull(rig.enter(7180.0)) }; assertEquals(Mode.LSB, rig.mode.value)
         rule.onNodeWithText("40 m").performClick(); rule.waitForIdle(); rule.onAllNodes(isRoot())[1].captureRoboImage("build/shots/light-b-bands.png")
         assertEquals(rig.dial.value, rig.plan.rfHz, 0.5)
-        ui { rig.resetDial(); rig.step.reset(); repeat(3) { rig.step(1) } }; assertEquals(1030e3, rig.dial.value, 0.1); assertEquals(1029e3, rig.plan.rfHz, 0.5); assertTrue(rig.nudged)
+        ui { rig.resetDial(); rig.step.reset(); repeat(3) { rig.step(1) } }; assertEquals(1030e3, rig.dial.value, 0.1); assertEquals(1030e3, rig.plan.rfHz, 0.5); assertFalse(rig.nudged)
+        ui { rig.enter(1035.0) }; assertEquals(1036942.2, rig.plan.rfHz, 0.5); assertTrue(rig.nudged); ui { rig.enter(1030.0) }
         ui { rig.step.value = 1; rig.step(1) }; assertEquals("1030.1", rig.dialText())
         ui { rig.step.value = 10; rig.step(1) }; assertEquals("1031", rig.dialText()); ui { rig.step.value = 100; rig.step(-1) }; assertEquals("1030", rig.dialText())
         ui { repeat(300) { rig.step(1) } }; assertEquals("4030", rig.dialText()); ui { repeat(900) { rig.step(-1) } }; assertEquals("100", rig.dialText())
@@ -206,7 +207,7 @@ class AppTest {
         rule.waitForIdle()
         assertTrue(listOf(rig.micGain, rig.message, rig.repeat, rig.autoStop).none { it.changed }); assertEquals(2468, rig.lines.value)
         rule.onNodeWithContentDescription("Reset Line rate").performScrollTo().performClick(); rule.waitForIdle()
-        assertEquals(294000.0, rig.lineRate, 0.01); assertEquals("Expected for the Pixel 11", rig.rateNote)
+        assertEquals(2472 * 119.85, rig.lineRate, 0.01); assertEquals("Expected for the Pixel 11", rig.rateNote)
         ui { assertNull(rig.enterRate(296000.0)) }; assertEquals(296000.0, rig.lineRate, 0.01); assertEquals("Entered by you", rig.rateNote)
         assertNotNull(rig.enterRate(1000.0)); assertNotNull(rig.enterRate(900000.0)); assertEquals(296000.0, rig.lineRate, 0.01)
         ui { rig.wpm.value = 9 }
@@ -214,14 +215,34 @@ class AppTest {
     }
 
     @Test fun fineTuning() {
-        tap("Get started"); tap("Open the dial"); val hint = "SSB rough or off pitch? Fine-tune it"
+        tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); rule.onNodeWithText("Fine-tune").performScrollTo().performClick(); rule.waitForIdle()
+        shot("light-s-how"); tap("Start"); assertNotNull(opened()); assertEquals(Job.SHARPEN, rig.job); assertTrue(rig.sharpenAt in 1800e3..2000e3)
+        ui { rig.saveSharpened(2470, 119.9); rig.outcome = Outcome.Note("Fine-tuned.") }
+        assertEquals("Fine-tuned for SSB", rig.rateNote); assertEquals(2470 * 119.9, rig.lineRate, 0.01)
+        ui { rig.resetRate() }; assertEquals(2472 * 119.85, rig.lineRate, 0.01)
+    }
+
+    /** This phone's screen is too unsteady for SSB except low down, so the app says so and offers the way there. */
+    @Test fun whereSsbWorks() {
+        tap("Get started"); tap("Open the dial"); val hint = "SSB is rough up here. Try 2200 m"
         rule.onNodeWithText(hint).assertDoesNotExist()
-        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "160 m" }) }; assertEquals(Mode.LSB, rig.mode.value); shot("light-s-hint")
-        tap(hint); shot("light-s-how"); val at = rig.sharpenAt; tap("Start"); assertNotNull(opened()); assertEquals(Job.SHARPEN, rig.job)
-        ui { rig.saveSharpened(2455, 120.01); rig.outcome = Outcome.Note("Fine-tuned. Your screen draws 2,455 lines each time it refreshes, and SSB now uses that.") }
-        shot("light-s-done"); rule.onNodeWithText(hint).assertDoesNotExist(); assertEquals("Fine-tuned for SSB", rig.rateNote); assertEquals(2455 * 120.01, rig.lineRate, 0.01); assertTrue(at in 1800e3..2000e3)
-        rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); rule.onNodeWithText("Fine-tune").performScrollTo(); shot("light-s-settings")
-        ui { rig.resetRate() }; assertEquals(294000.0, rig.lineRate, 0.01); assertTrue(rig.roughSsb)
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "160 m" }) }; assertEquals(Mode.LSB, rig.mode.value); shot("light-u-rough")
+        tap(hint); assertEquals(137e3, rig.dial.value, 0.1); assertEquals("2200 m", rig.band.value.name); assertEquals(Mode.LSB, rig.mode.value); assertEquals(137e3, rig.plan.rfHz, 0.5)
+        rule.onNodeWithText(hint).assertDoesNotExist(); rule.onNodeWithText("Transmit").assertIsEnabled(); shot("light-u-2200")
+        // SSB follows the display's own rate while sending. AM stays put, since its two copies have to line up.
+        fun lands(p: com.wimwave.dsp.Plan, real: Double) = p.n * real + p.side * p.offsetHz * real / rig.lineRate
+        assertEquals(137e3, lands(rig.planFor(119.88), 2472 * 119.88), 0.01)
+        ui { rig.pickMode(Mode.AM) }; assertSame(rig.plan, rig.planFor(119.88))
+    }
+
+    /** The way this phone's timestamps really go: 120 Hz for four seconds, a stumble, and then the truth. */
+    @Test fun refreshIsMeasuredPastTheStumble() {
+        val c = com.wimwave.dsp.RefreshClock(119.85); var t = 1_000_000_000L; c.add(t); var n = 0L
+        fun go(us: Double) { t += (us * 1000).toLong(); n += c.add(t) }
+        go(16622.0); repeat(58) { go(8320.0) }; go(14418.0); repeat(449) { go(8320.0) }; go(5032.0); go(5518.0); repeat(5) { go(8344.0) }; go(14431.0)
+        repeat(100) { go(8343.9) }; assertNull(c.hz)
+        repeat(3000) { go(8343.9 + if (it % 2 == 0) 40 else -40); c.hz?.let { h -> assertEquals(119.848, h, 0.01) } }
+        go(16687.8); assertEquals(119.848, c.hz!!, 0.003)
     }
 
     @Test fun recording() {
@@ -247,7 +268,7 @@ class AppTest {
         a.onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP))
         assertTrue(rig.dial.value > before); a.finish()
         // Going from the beacon to a program has to stay where the radio already is.
-        ui { rig.tuneToBeacon() }; assertEquals(1029e3, rig.dial.value, 0.5); assertEquals(rig.lineRate / 2, rig.plan.offsetHz, 0.5); assertEquals("1029", rig.dialText())
+        ui { rig.tuneToBeacon() }; assertEquals(1036942.2, rig.dial.value, 0.5); assertEquals(rig.lineRate / 2, rig.plan.offsetHz, 0.5); assertEquals("1036.9", rig.dialText())
     }
 }
 
@@ -275,7 +296,7 @@ class RailTest {
     @Test fun send() = rail("send", Job.SEND)
     /** The fields from the station dialog, which the test tools can't photograph while the dialog itself is open. */
     @Test fun station() { rule.setContent { WimwaveTheme(dark = false) { Box(Modifier.background(com.wimwave.ui.LocalFinish.current.raised).padding(24.dp)) { com.wimwave.ui.StationFields("K1ABC", {}, "ZZ99", {}, "That grid square doesn't look right. It should be like FN42.", {}) } } }; rule.onRoot().captureRoboImage("build/shots/station.png") }
-    @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
+    @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1035.0); r.step.value = 10 }
     @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
     @Test fun pictureSending() = rail("picture", Job.SEND) { r, st -> r.choose(Program.PICTURE); st.left = 28 }
     @Test fun recordingRail() = rail("record", Job.RECORD) { _, s -> s.progress = 0.4f }

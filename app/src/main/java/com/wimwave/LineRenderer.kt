@@ -14,8 +14,8 @@ import android.view.Choreographer
 import android.view.Surface
 import com.wimwave.audio.SampleFeed
 import com.wimwave.dsp.FrameSource
+import com.wimwave.dsp.RefreshClock
 import java.nio.ByteBuffer
-import kotlin.math.roundToInt
 
 /** Draws one picture per refresh, keeping count of any it missed so the signal stays in step. */
 class LineRenderer(
@@ -33,17 +33,15 @@ class LineRenderer(
     private val levels = ByteArray(height)
     private val upload = ByteBuffer.allocateDirect(height)
     private val period = 1e9 / refresh
-    private var last = 0L
-    private var first = 0L
+    private val clock = RefreshClock(refresh)
     @Volatile private var refreshes = 0L
     @Volatile private var drawn = 0L
-    @Volatile private var span = 0L
     @Volatile private var running = true
     /** When the display says each picture was due, for the first minute or so. */
     private val times = LongArray(8192)
 
     /** The display's real refresh rate, from its own timestamps, once there is enough to go on. */
-    val measuredRefresh: Double? get() = if (refreshes > 300) refreshes * 1e9 / span else null
+    val measuredRefresh: Double? get() = clock.hz
     fun frameTimes(): LongArray = times.copyOf(drawn.toInt().coerceAtMost(times.size))
     /** True when the display is stuck at a lower refresh rate than asked for. */
     val slow: Boolean get() = drawn > 200 && refreshes > 1.7 * drawn
@@ -94,10 +92,9 @@ class LineRenderer(
     override fun doFrame(time: Long) {
         if (!running) return
         Choreographer.getInstance().postFrameCallback(this)
-        val steps = if (last == 0L) 1 else ((time - last) / period).roundToInt()
+        val steps = clock.add(time)
         if (steps < 1) return
-        if (first == 0L) first = time else { span = time - first; refreshes += steps }
-        last = time
+        refreshes += steps
         if (drawn < times.size) times[drawn.toInt()] = time
         drawn++
         repeat(steps.coerceAtMost(12)) { frames.render(levels) { feed.next() } }

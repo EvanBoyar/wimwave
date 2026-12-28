@@ -151,6 +151,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         HorizontalDivider(color = if (scroll.canScrollForward) f.line else f.faceplate)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 16.dp)) {
             if (!keyboard || rig.blocked != null) Text(rig.blocked ?: rig.suggestion ?: rig.radioTip, style = Type.small, color = f.quiet, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
+            if (!keyboard && rig.ssbTooHigh && rig.blocked == null) QuietButton("SSB is rough up here. Try 2200 m", Modifier.align(Alignment.CenterHorizontally)) { rig.goWhereSsbWorks() }
             if (!keyboard && rig.roughSsb && rig.blocked == null) QuietButton("SSB rough or off pitch? Fine-tune it", Modifier.align(Alignment.CenterHorizontally), onSharpen)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 QuietButton("Beacon") { start(Job.BEACON) }

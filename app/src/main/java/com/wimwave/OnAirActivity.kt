@@ -130,7 +130,8 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
                 state.startsIn = if (wait > 0) kotlin.math.ceil(wait).toInt() else null
                 state.left = if (w != null && wait == 0.0) kotlin.math.ceil(w.left).toInt() else null
                 // Settle on the exact frequency while waiting. Once the tones start, it must not move.
-                if (wait > 1) modulator?.plan = rig.planFor(renderer?.measuredRefresh)
+                // Voice and pictures in SSB follow the display's drift all the way through.
+                if (wait > 1 || w == null || rig.program != Program.WSPR) modulator?.plan = rig.planFor(renderer?.measuredRefresh)
                 delay(250)
             }
         }
@@ -299,7 +300,7 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
             while (next < 24) {
                 while (tap.seconds < next) { state.progress = (tap.seconds / next).toFloat().coerceAtMost(0.96f); delay(60) }
                 val sound = tap.copy()
-                val hz = renderer?.measuredRefresh ?: rig.panel.refreshRate.toDouble()
+                val hz = renderer?.measuredRefresh ?: rig.refresh.default
                 // The first half second is the radio's volume settling.
                 val r = withContext(Dispatchers.Default) { LineMeter.analyse(sound.copyOfRange(MicTap.RATE / 2, sound.size), MicTap.RATE, height, hz) }
                 val lines = r.lines

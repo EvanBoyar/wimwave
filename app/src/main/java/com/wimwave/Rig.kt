@@ -98,7 +98,7 @@ class Rig(private val app: Application) {
     val beaconFirst = Setting("beaconFirst", false, { it.toBooleanStrictOrNull() })
     // How fast the screen draws. Starts from the display timing in Google's kernel source.
     val lines = Setting("lines", ScreenTiming.defaultLines(Build.DEVICE, panel.physicalHeight), { it.toIntOrNull() })
-    val refresh = Setting("refresh", panel.refreshRate.toDouble(), { it.toDoubleOrNull() })
+    val refresh = Setting("refresh", ScreenTiming.defaultRefresh(Build.DEVICE, panel.refreshRate.toDouble()), { it.toDoubleOrNull() })
     /** Where the line rate came from: "expected", "measured" or "entered". */
     private val rateFrom = Setting("rateFrom", if (prefs.getString("measured", null) == "true") "measured" else "expected", { it })
     // The dial
@@ -110,6 +110,11 @@ class Rig(private val app: Application) {
     val stepHz get() = step.value * 100.0
     private val chosen = Setting("program", Program.TONE, { n -> Program.entries.firstOrNull { it.name == n } })
     val welcomed = Setting("welcomed", false, { it.toBooleanStrictOrNull() })
+
+    init {
+        // Before 1.15 a stumble at the start could be saved as the refresh rate.
+        if (rateFrom.value != "entered" && abs(refresh.value / refresh.default - 1) > 0.0008) refresh.reset()
+    }
 
     val lineRate get() = lines.value * refresh.value
     val beaconSpots: List<Double> get() = ScreenTiming.beaconSpots(lineRate, 1700e3).filter { it >= 530e3 }
@@ -276,7 +281,18 @@ class Rig(private val app: Application) {
     val recording = java.io.File(app.cacheDir, "recordings/wimwave-recording.wav")
     fun saveSharpened(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "sharpened")
     /** SSB needs the line count to be exactly right, which only fine-tuning can promise. */
-    val roughSsb get() = (mode.value == Mode.USB || mode.value == Mode.LSB) && rateFrom.value != "sharpened"
+    val roughSsb get() = ssb && ssbLimit == null && rateFrom.value != "sharpened"
+    private val ssb get() = mode.value == Mode.USB || mode.value == Mode.LSB
+    private val ssbLimit = ScreenTiming.ssbLimit(Build.DEVICE)
+    /** True when the dial is too high for this phone's screen to send clear SSB. */
+    val ssbTooHigh get() = ssb && ssbLimit != null && dial.value > ssbLimit
+
+    /** Goes to the ham band where SSB is clearest, leaving the sideband alone. */
+    fun goWhereSsbWorks() {
+        val m = mode.value
+        pickBand(Bands.all.first { it.name == "2200 m" })
+        if (program != Program.WSPR) { mode.value = m; dial.value = 137e3 }
+    }
 
     /** Uses a typed line rate exactly as given. Returns what to say if it can't be right. */
     fun enterRate(perSecond: Double): String? {
@@ -379,12 +395,12 @@ class Rig(private val app: Application) {
     }
 
     /**
-     * The plan to draw. WSPR has to land within 100 Hz, so it also allows for how fast this display really refreshes,
-     * going by its own timestamps. A line rate typed in by hand is left alone.
+     * The plan to draw. SSB and WSPR have to land very close, so they also allow for how fast the display is refreshing
+     * right now, going by its own timestamps. A line rate typed in by hand is left alone.
      */
     fun planFor(trueRefresh: Double?): Plan {
         val ratio = (trueRefresh ?: return plan) / refresh.value
-        return if (program == Program.WSPR && rateFrom.value != "entered" && abs(ratio - 1) < 0.002) plan.correctedFor(lineRate * ratio) else plan
+        return if ((program == Program.WSPR || ssb) && rateFrom.value != "entered" && abs(ratio - 1) < 0.01) plan.correctedFor(lineRate * ratio) else plan
     }
 
     fun modulator() = Modulator(plan, micGain.value.toDouble())

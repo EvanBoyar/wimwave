@@ -24,7 +24,7 @@ puts that sound on the wave, which is how AM radio works.
 The app can also send narrow FM, which keeps the stripes at full strength and varies their spacing with the sound instead.
 There isn't room for the wide FM that broadcast stations use, so it needs a radio that can receive narrow FM.
 
-A Pixel 11 draws 294,000 lines a second, enough to draw a wave of up to 147 kHz. AM radio starts at about 530 kHz, but
+A Pixel 11 draws about 296,000 lines a second, enough to draw a wave of up to 148 kHz. AM radio starts at about 530 kHz, but
 each line switches abruptly, which creates weaker copies of the signal at higher frequencies. The app picks its stripes so
 that one of those copies lands where the radio is tuned.
 
@@ -34,6 +34,10 @@ radio and listening with the phone's mic.
 SSB, RTTY, pictures and WSPR on the ham bands need more than that. If the app is off by a single line per frame, AM and FM
 still sound fine, but SSB turns rough and lands off frequency. **Fine-tune**, under Line rate in Settings, sets the count
 by ear: tune an SSB radio to the whistle and step until it is one clean note.
+
+A Pixel 11 never quite gets there, because its screen's clock is unsteady. It drifts by about 0.02%, which the app follows as
+it sends, and it also jitters at random, which nothing can undo. The jitter smears a tone by roughly 1 kHz on 160 m, 75 Hz at
+480 kHz and 6 Hz at 137 kHz, so SSB is only worth using on the 2200 m band. AM and FM hide it.
 
 ## Text and pictures
 
