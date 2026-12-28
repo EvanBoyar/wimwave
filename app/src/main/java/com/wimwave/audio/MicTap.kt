@@ -6,7 +6,7 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 
-/** Records the mic into memory, for the frequency measurement. Nothing is saved. */
+/** Records the mic into memory. */
 class MicTap(am: AudioManager, seconds: Int) {
     private val buf = FloatArray(RATE * seconds)
     @Volatile private var size = 0

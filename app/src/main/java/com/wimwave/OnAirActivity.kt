@@ -30,6 +30,8 @@ import com.wimwave.dsp.LineMeter
 import com.wimwave.dsp.LinePattern
 import com.wimwave.dsp.LineSweep
 import com.wimwave.dsp.Whistle
+import com.wimwave.dsp.WhistleSteps
+import com.wimwave.audio.Wav
 import com.wimwave.dsp.Modulator
 import com.wimwave.dsp.ScreenFrames
 import com.wimwave.ui.OnAirRail
@@ -236,6 +238,7 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
                 Job.MATCH -> LineSweep(rig.station, height, refresh).also { sweep = it }
                 Job.SHARPEN -> Whistle(rig.sharpenAt, height, if (state.trying > 0) state.trying else rig.lines.value) { renderer?.measuredRefresh ?: refresh }
                     .also { whistle = it; state.trying = it.lines }
+                Job.RECORD -> WhistleSteps(rig.recordAt, height, rig.panel.refreshRate.toDouble())
                 Job.FIND_BEACON -> ScreenFrames(rig.lines.value, height, null, refresh)
                 else -> BeaconAndSend(ScreenFrames(rig.lines.value, height, null, refresh),
                     ScreenFrames(rig.lines.value, height, rig.modulator().also { modulator = it }, refresh), state.sending).also { program = it }
@@ -256,12 +259,35 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
                 }
             }, onProblem = ::fail)
             if (state.job == Job.MEASURE) measure(height)
+            if (state.job == Job.RECORD) record(height)
         } catch (e: Exception) { fail(e.message ?: "The screen couldn't start sending.") }
     }
 
     private fun fail(why: String) = runOnUiThread {
         rig.outcome = if (state.job == Job.MEASURE) Outcome.Failed(why) else Outcome.Note(why)
         finish()
+    }
+
+    /** Records the radio through the whole pattern, and saves it with what the display said about its own timing. */
+    private fun record(height: Int) {
+        val hz = rig.panel.refreshRate.toDouble()
+        val length = WhistleSteps.FRAMES / hz + 1.5
+        val began = System.nanoTime()
+        val tap = MicTap(getSystemService(AUDIO_SERVICE) as AudioManager, length.toInt() + 1)
+        mic = tap
+        lifecycleScope.launch {
+            while (tap.seconds < length) { state.progress = (tap.seconds / length).toFloat(); delay(100) }
+            val times = renderer?.frameTimes() ?: return@launch
+            val sound = tap.copy()
+            withContext(Dispatchers.IO) {
+                Wav.write(rig.recording, sound, MicTap.RATE, "version=${packageManager.getPackageInfo(packageName, 0).versionName}\nmodel=${Build.DEVICE}\ndial=${rig.recordAt}\n" +
+                    "height=$height\nrefresh=$hz\npitch=${Whistle.PITCH}\nquiet=${WhistleSteps.QUIET}\neach=${WhistleSteps.EACH}\nfirst=${WhistleSteps.FIRST}\nlast=${WhistleSteps.LAST}\n" +
+                    "lines=${rig.lines.value}\nlineRate=${rig.lineRate}\nfrom=${rig.rateNote}\nmicBegan=$began\nframes=${times.joinToString(",") { ((it - times[0]) / 1000).toString() }}\nfirstFrame=${times.firstOrNull()}\n")
+            }
+            state.progress = 1f
+            rig.outcome = Outcome.Recorded
+            finish()
+        }
     }
 
     private fun measure(height: Int) {

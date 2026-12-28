@@ -91,8 +91,8 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
                 Spacer(Modifier.weight(1f))
                 RailButton("I hear it", strong = true, onHeard)
             }
-            Job.MEASURE -> {
-                Text("Listening to the radio", style = Type.item, color = f.lettering, textAlign = TextAlign.Center)
+            Job.MEASURE, Job.RECORD -> {
+                Text(if (state.job == Job.RECORD) "Recording the radio" else "Listening to the radio", style = Type.item, color = f.lettering, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
                 Canvas(Modifier.size(64.dp).semantics { contentDescription = "Measuring" }) {
                     val s = Stroke(6.dp.toPx(), cap = StrokeCap.Round)

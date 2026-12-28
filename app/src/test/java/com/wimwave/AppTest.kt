@@ -224,6 +224,22 @@ class AppTest {
         ui { rig.resetRate() }; assertEquals(294000.0, rig.lineRate, 0.01); assertTrue(rig.roughSsb)
     }
 
+    @Test fun recording() {
+        tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); rule.onNodeWithText("Fine-tune").performScrollTo().performClick(); rule.waitForIdle()
+        tap("No clean note? Record it"); shot("light-t-record"); tap("1850 kHz"); assertEquals(1850e3, rig.recordAt, 0.1); tap("480 kHz")
+        org.robolectric.Shadows.shadowOf(rule.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        tap("Record"); assertNotNull(opened()); assertEquals(Job.RECORD, rig.job)
+        val sound = FloatArray(1000) { kotlin.math.sin(it * 0.1).toFloat() * 0.01f }
+        com.wimwave.audio.Wav.write(rig.recording, sound, 48000, "dial=480000.0\nframes=0,8333")
+        val b = java.nio.ByteBuffer.wrap(rig.recording.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(b.capacity() - 8, b.getInt(4)); assertEquals(2000, b.getInt(40)); assertTrue((0 until 1000).maxOf { b.getShort(44 + 2 * it).toInt() } > 31000)
+        assertTrue(String(rig.recording.readBytes().copyOfRange(2044, b.capacity())).startsWith("wimw")); assertTrue(String(rig.recording.readBytes()).contains("frames=0,8333"))
+        ui { rig.outcome = Outcome.Recorded }; shot("light-t-recorded"); tap("Share the recording")
+        val chosen = opened(); assertEquals(android.content.Intent.ACTION_CHOOSER, chosen.action)
+        @Suppress("DEPRECATION") val send = chosen.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals("content://com.wimwave.files/recordings/wimwave-recording.wav", send.clipData!!.getItemAt(0).uri.toString())
+    }
+
     @Test fun worksWithoutMeasuring() {
         tap("Get started"); tap("Open the dial"); tap("Transmit"); assertNotNull(opened()); assertEquals(Job.SEND, rig.job)
         val a = org.robolectric.Robolectric.buildActivity(OnAirActivity::class.java).create().start().resume().get(); assertFalse(a.isFinishing)
@@ -262,6 +278,7 @@ class RailTest {
     @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
     @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
     @Test fun pictureSending() = rail("picture", Job.SEND) { r, st -> r.choose(Program.PICTURE); st.left = 28 }
+    @Test fun recordingRail() = rail("record", Job.RECORD) { _, s -> s.progress = 0.4f }
     @Test fun sharpen() = rail("sharpen", Job.SHARPEN) { _, s -> s.trying = 2455 }
     @Test fun hidden() = rail("hidden", Job.SEND) { _, s -> s.controls = false }
     @Test fun keysStayPut() {

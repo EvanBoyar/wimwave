@@ -147,3 +147,28 @@ class Whistle(private val dialHz: Double, private val height: Int, first: Int, p
         }
     }
 }
+
+/**
+ * The whistle again, stepping through every plausible line count by itself, for a recording to be studied later. It
+ * starts with [QUIET] frames of nothing. A steady screen clock gives steady notes, and a wandering one makes them slide.
+ */
+class WhistleSteps(dialHz: Double, private val height: Int, refresh: Double) : FrameSource {
+    override val baseRate = 48000
+    private val whistle = Whistle(dialHz, height, FIRST) { refresh }
+    private var frame = 0
+
+    override fun render(out: ByteArray, next: () -> Float) {
+        val step = (frame++ - QUIET).floorDiv(EACH)
+        if (step !in 0..LAST - FIRST) { out.fill(127); return }
+        whistle.lines = FIRST + step
+        whistle.render(out, next)
+    }
+
+    companion object {
+        const val QUIET = 120
+        const val EACH = 96
+        const val FIRST = 2430
+        const val LAST = 2480
+        const val FRAMES = QUIET + EACH * (LAST - FIRST + 1)
+    }
+}

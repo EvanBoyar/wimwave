@@ -1,5 +1,7 @@
 package com.wimwave.ui
 
+import android.content.ClipData
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -22,7 +24,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.wimwave.Job
 import com.wimwave.R
 import com.wimwave.Rig
@@ -35,6 +39,13 @@ fun SetupFlow(rig: Rig, page: Page, problem: String?, go: (Page) -> Unit, leave:
     val f = LocalFinish.current
     var denied by remember(page) { mutableStateOf(false) }
     val mic = rememberMic { denied = true }
+    val ctx = LocalContext.current
+    fun share() {
+        val file = FileProvider.getUriForFile(ctx, "com.wimwave.files", rig.recording)
+        val send = Intent(Intent.ACTION_SEND).setType("audio/x-wav").putExtra(Intent.EXTRA_STREAM, file).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, file)
+        ctx.startActivity(Intent.createChooser(send, "Share the recording"))
+    }
     when (page) {
         Page.WELCOME -> Step(
             picture = { RadioOnPhone(waves = true) }, title = "Your screen is a radio transmitter",
@@ -88,6 +99,20 @@ fun SetupFlow(rig: Rig, page: Page, problem: String?, go: (Page) -> Unit, leave:
             Numbered(3, "Tap the arrows one step at a time. A rough or doubled note means you're one line off. Silence means you're further away.")
             Numbered(4, "When it's a single clean note, tap It's clean.")
             Body("The volume keys work as arrows too.", quiet = true)
+            QuietButton("No clean note? Record it", Modifier.offset(x = (-12).dp)) { go(Page.RECORD) }
+        }
+        Page.RECORD -> Step(picture = null, title = "Record the radio", action = "Record", onAction = { denied = false; mic { rig.start(Job.RECORD) } }, other = "Back", onOther = { go(Page.SHARPEN) }) {
+            if (denied) { Note("This step needs the microphone. Allow it in your phone's settings, then come back."); Spacer(Modifier.height(16.dp)) }
+            Body("If no count gives a clean note, your screen's clock may be wandering. This records what the radio hears, along with the screen's own timing, so it can be studied.")
+            Numbered(1, "Set the radio to this frequency in LSB, with its antenna on the screen.")
+            Keys(listOf(480, 1850), (rig.recordAt / 1000).roundToInt(), { "$it kHz" }, Modifier.padding(start = 32.dp, bottom = 16.dp)) { rig.recordAt = it * 1000.0 }
+            Numbered(2, "Turn the radio up and keep the room quiet, with the phone close to its speaker.")
+            Numbered(3, "Tap Record and wait 45 seconds. A whistle should come and go.")
+            Body("Try 480 first. The file stays on your phone unless you share it.", quiet = true)
+        }
+        Page.RECORDED -> Step(picture = null, title = "Recorded", action = "Share the recording", onAction = { share() }, other = "Record again", onOther = { go(Page.RECORD) }) {
+            Body("The file has 45 seconds of sound from the phone's mic, and your screen's timing.")
+            Body("If you didn't hear a whistle at any point, turn the radio up or try the other frequency before sharing it.", quiet = true)
         }
         else -> Step(
             picture = { DialPicture() }, title = "Measured",

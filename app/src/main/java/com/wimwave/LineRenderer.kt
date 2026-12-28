@@ -39,9 +39,12 @@ class LineRenderer(
     @Volatile private var drawn = 0L
     @Volatile private var span = 0L
     @Volatile private var running = true
+    /** When the display says each picture was due, for the first minute or so. */
+    private val times = LongArray(8192)
 
     /** The display's real refresh rate, from its own timestamps, once there is enough to go on. */
     val measuredRefresh: Double? get() = if (refreshes > 300) refreshes * 1e9 / span else null
+    fun frameTimes(): LongArray = times.copyOf(drawn.toInt().coerceAtMost(times.size))
     /** True when the display is stuck at a lower refresh rate than asked for. */
     val slow: Boolean get() = drawn > 200 && refreshes > 1.7 * drawn
 
@@ -95,6 +98,7 @@ class LineRenderer(
         if (steps < 1) return
         if (first == 0L) first = time else { span = time - first; refreshes += steps }
         last = time
+        if (drawn < times.size) times[drawn.toInt()] = time
         drawn++
         repeat(steps.coerceAtMost(12)) { frames.render(levels) { feed.next() } }
         upload.clear()

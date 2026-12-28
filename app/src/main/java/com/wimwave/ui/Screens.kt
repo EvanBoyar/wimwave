@@ -68,7 +68,7 @@ import com.wimwave.dsp.Rtty
 import com.wimwave.khz
 import kotlin.math.roundToInt
 
-enum class Page { MAIN, SETTINGS, WELCOME, HOW, FIND, MEASURE, DONE, STATION, SHARPEN }
+enum class Page { MAIN, SETTINGS, WELCOME, HOW, FIND, MEASURE, DONE, STATION, SHARPEN, RECORD, RECORDED }
 
 /** Runs [then] with the mic allowed, or [denied] if the person says no. */
 @Composable
@@ -91,15 +91,16 @@ fun Wimwave(rig: Rig) {
         when (val o = rig.outcome) {
             Outcome.HeardBeacon -> { problem = null; page = Page.MEASURE }
             Outcome.Measured -> { rig.welcomed.value = true; problem = null; page = Page.DONE }
+            Outcome.Recorded -> page = Page.RECORDED
             is Outcome.Failed -> { problem = o.why; page = Page.MEASURE }
-            is Outcome.Note -> { note = o.text; if (page == Page.SHARPEN) page = Page.MAIN }
+            is Outcome.Note -> { note = o.text; if (page == Page.SHARPEN || page == Page.RECORD) page = Page.MAIN }
             null -> return@LaunchedEffect
         }
         rig.outcome = null
     }
     val leave = { rig.welcomed.value = true; page = Page.MAIN }
     BackHandler(page != Page.MAIN) {
-        page = when (page) { Page.MEASURE -> Page.FIND; Page.HOW -> Page.WELCOME; Page.FIND -> Page.SETTINGS; Page.STATION -> Page.MEASURE; Page.SHARPEN -> Page.SETTINGS; else -> { leave(); Page.MAIN } }
+        page = when (page) { Page.MEASURE -> Page.FIND; Page.HOW -> Page.WELCOME; Page.FIND -> Page.SETTINGS; Page.STATION -> Page.MEASURE; Page.SHARPEN -> Page.SETTINGS; Page.RECORD, Page.RECORDED -> Page.SHARPEN; else -> { leave(); Page.MAIN } }
     }
     // Boxes with something to type live in this window, so they rise with the keyboard like everything else here.
     val over = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }

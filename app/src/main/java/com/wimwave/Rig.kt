@@ -51,12 +51,13 @@ enum class Program(val tab: Tab, val title: String, val about: String, val data:
 }
 
 /** What the full-screen transmitter is there to do. */
-enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH, SHARPEN }
+enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH, SHARPEN, RECORD }
 
 /** How a job ended, when the main screen needs to react. */
 sealed interface Outcome {
     data object HeardBeacon : Outcome
     data object Measured : Outcome
+    data object Recorded : Outcome
     data class Failed(val why: String) : Outcome
     data class Note(val text: String) : Outcome
 }
@@ -270,6 +271,9 @@ class Rig(private val app: Application) {
 
     /** The dial setting, in LSB, for fine-tuning by ear. */
     val sharpenAt get() = Whistle.dial(lines.value, refresh.value)
+    /** Where the radio listens for a recording. Lower down, a wandering screen clock moves the sound less. */
+    var recordAt by mutableStateOf(480e3)
+    val recording = java.io.File(app.cacheDir, "recordings/wimwave-recording.wav")
     fun saveSharpened(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "sharpened")
     /** SSB needs the line count to be exactly right, which only fine-tuning can promise. */
     val roughSsb get() = (mode.value == Mode.USB || mode.value == Mode.LSB) && rateFrom.value != "sharpened"
