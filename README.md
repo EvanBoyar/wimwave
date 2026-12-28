@@ -8,6 +8,9 @@ centimetres.
 **[Download Wimwave.apk](https://github.com/EvanBoyar/wimwave/releases/latest/download/Wimwave.apk)** on an Android phone, open
 it, and allow the install if asked. The link always gets the newest [release](https://github.com/EvanBoyar/wimwave/releases/latest).
 
+On any other phone, or to try it without installing anything, **[open the web version](https://evanboyar.github.io/wimwaveweb/)**. It sends
+AM and narrow FM. Its code is in [wimwaveweb](https://github.com/EvanBoyar/wimwaveweb).
+
 ## How it works
 
 ![Stripes on the screen become voltage swings in the panel, and the outline of the swings is the sound the radio plays](docs/how-it-works.svg)
