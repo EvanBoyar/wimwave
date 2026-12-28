@@ -31,6 +31,10 @@ that one of those copies lands where the radio is tuned.
 That takes an exact line rate, which varies between phones. The app can measure it by playing a test pattern through the
 radio and listening with the phone's mic.
 
+SSB, RTTY, pictures and WSPR on the ham bands need more than that. If the app is off by a single line per frame, AM and FM
+still sound fine, but SSB turns rough and lands off frequency. **Fine-tune**, under Line rate in Settings, sets the count
+by ear: tune an SSB radio to the whistle and step until it is one clean note.
+
 ## Text and pictures
 
 These, and WSPR, are in the app's Digital tab. Each has a row of usual spots: one tap sets the band, frequency and sideband

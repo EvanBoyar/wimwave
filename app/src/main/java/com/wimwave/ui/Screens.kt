@@ -68,7 +68,7 @@ import com.wimwave.dsp.Rtty
 import com.wimwave.khz
 import kotlin.math.roundToInt
 
-enum class Page { MAIN, SETTINGS, WELCOME, HOW, FIND, MEASURE, DONE, STATION }
+enum class Page { MAIN, SETTINGS, WELCOME, HOW, FIND, MEASURE, DONE, STATION, SHARPEN }
 
 /** Runs [then] with the mic allowed, or [denied] if the person says no. */
 @Composable
@@ -92,21 +92,21 @@ fun Wimwave(rig: Rig) {
             Outcome.HeardBeacon -> { problem = null; page = Page.MEASURE }
             Outcome.Measured -> { rig.welcomed.value = true; problem = null; page = Page.DONE }
             is Outcome.Failed -> { problem = o.why; page = Page.MEASURE }
-            is Outcome.Note -> note = o.text
+            is Outcome.Note -> { note = o.text; if (page == Page.SHARPEN) page = Page.MAIN }
             null -> return@LaunchedEffect
         }
         rig.outcome = null
     }
     val leave = { rig.welcomed.value = true; page = Page.MAIN }
     BackHandler(page != Page.MAIN) {
-        page = when (page) { Page.MEASURE -> Page.FIND; Page.HOW -> Page.WELCOME; Page.FIND -> Page.SETTINGS; Page.STATION -> Page.MEASURE; else -> { leave(); Page.MAIN } }
+        page = when (page) { Page.MEASURE -> Page.FIND; Page.HOW -> Page.WELCOME; Page.FIND -> Page.SETTINGS; Page.STATION -> Page.MEASURE; Page.SHARPEN -> Page.SETTINGS; else -> { leave(); Page.MAIN } }
     }
     // Boxes with something to type live in this window, so they rise with the keyboard like everything else here.
     val over = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     CompositionLocalProvider(LocalOver provides over) { Box(Modifier.fillMaxSize().background(LocalFinish.current.faceplate)) {
         Box(if (over.value != null) Modifier.clearAndSetSemantics {} else Modifier) { when (page) {
-            Page.MAIN -> Main(rig, note, { note = null }, { note = it }, { page = Page.SETTINGS })
-            Page.SETTINGS -> Settings(rig, onBack = { page = Page.MAIN }, onMeasure = { page = Page.FIND })
+            Page.MAIN -> Main(rig, note, { note = null }, { note = it }, { page = Page.SETTINGS }, { page = Page.SHARPEN })
+            Page.SETTINGS -> Settings(rig, onBack = { page = Page.MAIN }, onMeasure = { page = Page.FIND }, onSharpen = { page = Page.SHARPEN })
             else -> SetupFlow(rig, page, problem, go = { page = it; problem = null }, leave = leave)
         } }
         over.value?.invoke()
@@ -115,7 +115,7 @@ fun Wimwave(rig: Rig) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -> Unit, onSettings: () -> Unit) {
+private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -> Unit, onSettings: () -> Unit, onSharpen: () -> Unit) {
     val f = LocalFinish.current
     var bands by remember { mutableStateOf(false) }
     var modes by remember { mutableStateOf(false) }
@@ -150,6 +150,7 @@ private fun Main(rig: Rig, note: String?, clearNote: () -> Unit, say: (String) -
         HorizontalDivider(color = if (scroll.canScrollForward) f.line else f.faceplate)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 16.dp)) {
             if (!keyboard || rig.blocked != null) Text(rig.blocked ?: rig.suggestion ?: rig.radioTip, style = Type.small, color = f.quiet, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp))
+            if (!keyboard && rig.roughSsb && rig.blocked == null) QuietButton("SSB rough or off pitch? Fine-tune it", Modifier.align(Alignment.CenterHorizontally), onSharpen)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 QuietButton("Beacon") { start(Job.BEACON) }
                 BigButton("Transmit", Modifier.weight(1f), enabled = rig.blocked == null) { start(Job.SEND) }

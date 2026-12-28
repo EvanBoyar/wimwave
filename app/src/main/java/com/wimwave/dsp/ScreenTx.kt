@@ -116,3 +116,34 @@ class ScreenFrames(private val lines: Int, private val height: Int, private val 
         return sign * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
     }
 }
+
+/**
+ * A steady whistle for setting the exact line count by ear, with a radio in LSB on [dialHz]. With the right count it is
+ * one clean note. Each line of error breaks the wave at every frame, which makes it rough, and moves it off to one
+ * side, until the radio can't hear it at all.
+ */
+class Whistle(private val dialHz: Double, private val height: Int, first: Int, private val refresh: () -> Double) : FrameSource {
+    override val baseRate = 48000
+    @Volatile var lines = first
+    private var phase = 0.0
+
+    override fun render(out: ByteArray, next: () -> Float) {
+        val n = lines
+        val perLine = (dialHz - PITCH) / (n * refresh())
+        for (y in 0 until n) {
+            if (y < height) out[y] = (127.5 + 127.5 * kotlin.math.cos(2 * Math.PI * phase)).roundToInt().coerceIn(0, 255).toByte()
+            phase = (phase + perLine) % 1.0
+        }
+    }
+
+    companion object {
+        /** The middle of what an SSB radio passes, so a miss of one line is heard as rough and two or more as nothing. */
+        const val PITCH = 1500.0
+
+        /** Where to listen in the 160 m band: a place where a miss breaks the wave badly, clear of its mirror image. */
+        fun dial(lines: Int, refresh: Double): Double = (181..198).map { it * 10e3 }.minBy { hz ->
+            val turn = (hz - PITCH) / (lines * refresh)
+            kotlin.math.abs(kotlin.math.abs(turn - Math.rint(turn)) - 0.4)
+        }
+    }
+}

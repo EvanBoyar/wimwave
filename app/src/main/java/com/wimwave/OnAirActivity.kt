@@ -29,6 +29,7 @@ import com.wimwave.dsp.FrameSource
 import com.wimwave.dsp.LineMeter
 import com.wimwave.dsp.LinePattern
 import com.wimwave.dsp.LineSweep
+import com.wimwave.dsp.Whistle
 import com.wimwave.dsp.Modulator
 import com.wimwave.dsp.ScreenFrames
 import com.wimwave.ui.OnAirRail
@@ -67,6 +68,7 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var renderer: LineRenderer? = null
     private var program: BeaconAndSend? = null
     private var sweep: LineSweep? = null
+    private var whistle: Whistle? = null
     private var mic: MicTap? = null
     private var modulator: Modulator? = null
     private var hiding: kotlinx.coroutines.Job? = null
@@ -157,6 +159,7 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     override fun onKeyDown(code: Int, e: android.view.KeyEvent): Boolean {
         val dir = when (code) { android.view.KeyEvent.KEYCODE_VOLUME_UP -> 1; android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> -1; else -> return super.onKeyDown(code, e) }
+        if (state.job == Job.SHARPEN) { step(dir); return true }
         if (state.guided || !state.sending) return super.onKeyDown(code, e)
         step(dir)
         showControls(1800)
@@ -172,7 +175,15 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
         state.sending = sending
     }
 
-    private fun step(dir: Int) { rig.step(dir); modulator?.plan = rig.planFor(renderer?.measuredRefresh) }
+    private fun step(dir: Int) {
+        whistle?.let { w ->
+            w.lines = (w.lines + dir).coerceIn(rig.panel.physicalHeight, rig.panel.physicalHeight * 6 / 5)
+            state.trying = w.lines
+            return
+        }
+        rig.step(dir)
+        modulator?.plan = rig.planFor(renderer?.measuredRefresh)
+    }
 
     /** Starts sending, either where the beacon is being heard or at the dial's own frequency. */
     private fun send(onBeacon: Boolean) {
@@ -183,6 +194,12 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     private fun heard() {
         if (state.job == Job.FIND_BEACON) { rig.outcome = Outcome.HeardBeacon; finish(); return }
+        whistle?.let {
+            rig.saveSharpened(it.lines, renderer?.measuredRefresh ?: rig.refresh.value)
+            rig.outcome = Outcome.Note("Fine-tuned. Your screen draws ${"%,d".format(it.lines)} lines each time it refreshes, and SSB now uses that.")
+            finish()
+            return
+        }
         val found = sweep?.heard() ?: return
         rig.saveMeasurement(found, renderer?.measuredRefresh ?: rig.refresh.value)
         rig.outcome = Outcome.Measured
@@ -217,6 +234,8 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
             val frames: FrameSource = when (state.job) {
                 Job.MEASURE -> LinePattern(height, refresh)
                 Job.MATCH -> LineSweep(rig.station, height, refresh).also { sweep = it }
+                Job.SHARPEN -> Whistle(rig.sharpenAt, height, if (state.trying > 0) state.trying else rig.lines.value) { renderer?.measuredRefresh ?: refresh }
+                    .also { whistle = it; state.trying = it.lines }
                 Job.FIND_BEACON -> ScreenFrames(rig.lines.value, height, null, refresh)
                 else -> BeaconAndSend(ScreenFrames(rig.lines.value, height, null, refresh),
                     ScreenFrames(rig.lines.value, height, rig.modulator().also { modulator = it }, refresh), state.sending).also { program = it }
@@ -292,5 +311,6 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
         program = null
         modulator = null
         sweep = null
+        whistle = null
     }
 }

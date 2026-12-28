@@ -125,6 +125,24 @@ class ScreenTxTest {
         }
     }
 
+    /** Fine-tuning by ear only works if the right count is the one clean, loud note. */
+    @Test fun whistle() {
+        for (real in listOf(2450, 2455, 2468)) {
+            val dial = Whistle.dial(2450, hz)
+            val heard = (-6..6).associateWith { off ->
+                val w = Whistle(dial, height, real + off) { hz }; val b = ByteArray(height); val v = FloatArray(120 * real)
+                for (k in 0 until 120) { w.render(b) { 0f }; for (y in 0 until height) v[k * real + y] = (b[y].toInt() and 255) / 255f }
+                val r = real * hz; val (re, im) = air(v, dial, 4000.0, r)
+                val all = (-2700..-300 step 10).associateWith { 10.0.pow(power(re, im, it.toDouble(), r / 6) / 10) }
+                val top = all.maxBy { it.value }; val total = all.values.sum()
+                Triple(10 * log10(total), all.filterKeys { abs(it - top.key) <= 20 }.values.sum() / total, top.key)
+            }
+            println("WHISTLE real $real dial ${dial / 1e3}: " + heard.entries.joinToString { (k, x) -> "%+d: %.0f dB %.0f%% at %d".format(k, x.first - heard[0]!!.first, 100 * x.second, x.third) })
+            assertTrue(heard[0]!!.second > 0.97); assertEquals(-Whistle.PITCH.toInt(), heard[0]!!.third)
+            for ((k, x) in heard) if (k != 0) assertTrue("$k", x.second < 0.8 || x.first - heard[0]!!.first < -15)
+        }
+    }
+
     /** A radio left on the beacon must hear the transmission, just as strong, at every beacon spot. */
     @Test fun sendOnBeacon() {
         val beacon = send(null, 0.0, 0.5) { _, _ -> 0f }

@@ -213,6 +213,17 @@ class AppTest {
         rule.onNodeWithText("Reset all settings").performScrollTo().performClick(); tap("Reset all"); assertEquals(18, rig.wpm.value)
     }
 
+    @Test fun fineTuning() {
+        tap("Get started"); tap("Open the dial"); val hint = "SSB rough or off pitch? Fine-tune it"
+        rule.onNodeWithText(hint).assertDoesNotExist()
+        ui { rig.pickBand(com.wimwave.dsp.Bands.all.first { it.name == "160 m" }) }; assertEquals(Mode.LSB, rig.mode.value); shot("light-s-hint")
+        tap(hint); shot("light-s-how"); val at = rig.sharpenAt; tap("Start"); assertNotNull(opened()); assertEquals(Job.SHARPEN, rig.job)
+        ui { rig.saveSharpened(2455, 120.01); rig.outcome = Outcome.Note("Fine-tuned. Your screen draws 2,455 lines each time it refreshes, and SSB now uses that.") }
+        shot("light-s-done"); rule.onNodeWithText(hint).assertDoesNotExist(); assertEquals("Fine-tuned for SSB", rig.rateNote); assertEquals(2455 * 120.01, rig.lineRate, 0.01); assertTrue(at in 1800e3..2000e3)
+        rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); rule.onNodeWithText("Fine-tune").performScrollTo(); shot("light-s-settings")
+        ui { rig.resetRate() }; assertEquals(294000.0, rig.lineRate, 0.01); assertTrue(rig.roughSsb)
+    }
+
     @Test fun worksWithoutMeasuring() {
         tap("Get started"); tap("Open the dial"); tap("Transmit"); assertNotNull(opened()); assertEquals(Job.SEND, rig.job)
         val a = org.robolectric.Robolectric.buildActivity(OnAirActivity::class.java).create().start().resume().get(); assertFalse(a.isFinishing)
@@ -251,6 +262,7 @@ class RailTest {
     @Test fun nudged() = rail("nudged", Job.SEND) { r, _ -> r.enter(1030.0); r.step.value = 10 }
     @Test fun wsprWaiting() = rail("wspr", Job.SEND) { r, st -> r.callsign.value = "K1ABC"; r.grid.value = "FN42"; r.choose(Program.WSPR); st.startsIn = 47 }
     @Test fun pictureSending() = rail("picture", Job.SEND) { r, st -> r.choose(Program.PICTURE); st.left = 28 }
+    @Test fun sharpen() = rail("sharpen", Job.SHARPEN) { _, s -> s.trying = 2455 }
     @Test fun hidden() = rail("hidden", Job.SEND) { _, s -> s.controls = false }
     @Test fun keysStayPut() {
         rail("40m", Job.SEND) { r, _ -> r.enter(7195.0); r.pickMode(Mode.LSB) }

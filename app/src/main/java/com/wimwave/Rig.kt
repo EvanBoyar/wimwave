@@ -26,6 +26,7 @@ import com.wimwave.dsp.Planner
 import com.wimwave.dsp.Rtty
 import com.wimwave.dsp.ScreenTiming
 import com.wimwave.dsp.Sstv
+import com.wimwave.dsp.Whistle
 import com.wimwave.dsp.Wspr
 import com.wimwave.dsp.baseFactor
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +51,7 @@ enum class Program(val tab: Tab, val title: String, val about: String, val data:
 }
 
 /** What the full-screen transmitter is there to do. */
-enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH }
+enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH, SHARPEN }
 
 /** How a job ended, when the main screen needs to react. */
 sealed interface Outcome {
@@ -257,6 +258,7 @@ class Rig(private val app: Application) {
     val rateNote: String get() = when (rateFrom.value) {
         "measured" -> "Measured with your radio"
         "entered" -> "Entered by you"
+        "sharpened" -> "Fine-tuned for SSB"
         else -> if (Build.DEVICE == "cubs") "Expected for the Pixel 11" else "Estimated for this phone"
     }
     val rateChanged get() = rateFrom.value != "expected" || lines.changed || refresh.changed
@@ -265,6 +267,12 @@ class Rig(private val app: Application) {
     val rateLimits: ClosedFloatingPointRange<Double> get() = panel.physicalHeight.let { it * refresh.default..it * refresh.default * 1.4 }
 
     fun saveMeasurement(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "measured")
+
+    /** The dial setting, in LSB, for fine-tuning by ear. */
+    val sharpenAt get() = Whistle.dial(lines.value, refresh.value)
+    fun saveSharpened(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "sharpened")
+    /** SSB needs the line count to be exactly right, which only fine-tuning can promise. */
+    val roughSsb get() = (mode.value == Mode.USB || mode.value == Mode.LSB) && rateFrom.value != "sharpened"
 
     /** Uses a typed line rate exactly as given. Returns what to say if it can't be right. */
     fun enterRate(perSecond: Double): String? {

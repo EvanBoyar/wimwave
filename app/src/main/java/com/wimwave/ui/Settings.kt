@@ -17,7 +17,7 @@ import com.wimwave.stepText
 import kotlin.math.roundToInt
 
 @Composable
-fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
+fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit, onSharpen: () -> Unit) {
     val f = LocalFinish.current
     var confirm by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
@@ -45,6 +45,7 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             Row(Modifier.offset(x = (-12).dp)) {
                 QuietButton("Enter a value") { typing = true }
                 QuietButton("Measure it", onClick = onMeasure)
+                QuietButton("Fine-tune", onClick = onSharpen)
             }
 
             Group("Sound")

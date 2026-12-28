@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.wimwave.Job
 import com.wimwave.R
 import com.wimwave.Rig
+import com.wimwave.khz
 import kotlin.math.roundToInt
 
 /** The welcome, and the optional steps that measure the screen with a radio. */
@@ -79,6 +80,14 @@ fun SetupFlow(rig: Rig, page: Page, problem: String?, go: (Page) -> Unit, leave:
                     label = { Text("Station in kHz") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Numbered(3, "Lay the radio on the stripes and tap I hear it when a warble plays over the station. It repeats once more, slowly, to narrow it down.")
             }
+        }
+        Page.SHARPEN -> Step(picture = null, title = "Fine-tune for SSB", action = "Start", onAction = { rig.start(Job.SHARPEN) }, other = "Cancel", onOther = { go(Page.SETTINGS) }) {
+            Body("AM and FM still sound fine when the phone is slightly wrong about how many lines your screen draws. SSB doesn't. This sets the number by ear.")
+            Numbered(1, "Set an SSB radio to ${khz(rig.sharpenAt)} kHz LSB, with its antenna on the screen.")
+            Numbered(2, "Tap Start. The phone sends one steady whistle.")
+            Numbered(3, "Tap the arrows one step at a time. A rough or doubled note means you're one line off. Silence means you're further away.")
+            Numbered(4, "When it's a single clean note, tap It's clean.")
+            Body("The volume keys work as arrows too.", quiet = true)
         }
         else -> Step(
             picture = { DialPicture() }, title = "Measured",

@@ -32,6 +32,7 @@ import com.wimwave.Program
 import com.wimwave.R
 import com.wimwave.Rig
 import com.wimwave.dialText
+import com.wimwave.khz
 import com.wimwave.STEPS
 import com.wimwave.stepText
 import com.wimwave.widestDialText
@@ -110,6 +111,22 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
                 Text("${state.trying}", style = Type.dial.copy(fontSize = 34.sp), color = f.lettering)
                 Spacer(Modifier.weight(1f))
                 RailButton("I hear it", strong = true, onHeard)
+            }
+            Job.SHARPEN -> {
+                Text("Find one clean note", style = Type.item, color = f.lettering, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                RailStep(R.drawable.ic_up, "More lines") { onStep(1) }
+                Column(Modifier.height(84.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("${state.trying}", style = Type.dial.copy(fontSize = 34.sp), color = f.lettering, maxLines = 1)
+                    Text("lines", style = Type.small, color = f.quiet)
+                }
+                RailStep(R.drawable.ic_down, "Fewer lines") { onStep(-1) }
+                Spacer(Modifier.height(16.dp))
+                Text("Radio on ${khz(rig.sharpenAt)} LSB", style = Type.small, color = f.lettering, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                Text("Rough means one off. Silent means more", style = Type.small, color = f.quiet, textAlign = TextAlign.Center)
+                Spacer(Modifier.weight(1f))
+                RailButton("It's clean", strong = true, onHeard)
             }
         }
         Spacer(Modifier.height(10.dp))
