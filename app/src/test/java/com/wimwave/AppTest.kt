@@ -235,6 +235,20 @@ class AppTest {
         ui { rig.pickMode(Mode.AM) }; assertSame(rig.plan, rig.planFor(119.88))
     }
 
+    /** Every picture has to land on its own refresh, although the times are out by 50 microseconds or so. */
+    @Test fun everyPictureGetsItsOwnRefresh() {
+        val r = java.util.Random(3); val real = 1e9 / 119.848; val asked = 1e9 / 119.85
+        fun shown(ask: (Long) -> Long) = (0 until 5000).map { i -> kotlin.math.ceil(ask((i * real + r.nextGaussian() * 46_000).toLong()) / real).toInt() }.toSet().size
+        assertEquals(5000, shown { com.wimwave.dsp.askFor(it, asked) })
+        assertTrue(shown { it } < 4500)
+        // Whatever the gap between the wake-up and the refresh, consecutive pictures get consecutive refreshes.
+        for (gap in listOf(0.0, 0.3, 0.5, 0.6, 0.61, 0.9)) {
+            val p = com.wimwave.dsp.SlotPicker(asked); val c = com.wimwave.dsp.RefreshClock(119.85)
+            val steps = (1..3000).map { i -> c.add(p.pick((i * real + r.nextGaussian() * 46_000).toLong(), LongArray(6) { ((i + it + gap) * real).toLong() })) }
+            assertTrue("$gap", steps.all { it == 1 })
+        }
+    }
+
     /** The way this phone's timestamps really go: 120 Hz for four seconds, a stumble, and then the truth. */
     @Test fun refreshIsMeasuredPastTheStumble() {
         val c = com.wimwave.dsp.RefreshClock(119.85); var t = 1_000_000_000L; c.add(t); var n = 0L

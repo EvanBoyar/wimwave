@@ -42,3 +42,24 @@ class RefreshClock(expected: Double) {
         const val SETTLING = 720
     }
 }
+
+/**
+ * When to ask for a picture to be shown, given the refresh it is meant for. The display holds a picture back until the
+ * first refresh after the time asked for. Asking for the refresh itself is a coin toss, because the times it gives are
+ * only good to about 50 microseconds, so this asks for halfway through the refresh before.
+ */
+fun askFor(refreshAt: Long, period: Double): Long = refreshAt - (period / 2).toLong()
+
+/**
+ * Chooses which of the coming refreshes each picture is for. The first is about two ahead, which leaves time to draw
+ * without holding many pictures in the queue, and the rest keep the same lead so that none is skipped or asked for twice.
+ */
+class SlotPicker(private val period: Double) {
+    private var lead = 0L
+
+    fun pick(now: Long, refreshes: LongArray): Long {
+        if (refreshes.isEmpty()) return now + (2 * period).toLong()
+        if (lead == 0L) lead = (refreshes.firstOrNull { it - now > 1.6 * period } ?: refreshes.last()) - now
+        return refreshes.minBy { abs(it - now - lead) }
+    }
+}

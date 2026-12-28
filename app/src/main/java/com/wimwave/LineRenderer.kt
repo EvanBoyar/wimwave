@@ -7,14 +7,18 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES30
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
+import androidx.annotation.RequiresApi
 import com.wimwave.audio.SampleFeed
 import com.wimwave.dsp.FrameSource
 import com.wimwave.dsp.RefreshClock
+import com.wimwave.dsp.SlotPicker
+import com.wimwave.dsp.askFor
 import java.nio.ByteBuffer
 
 /** Draws one picture per refresh, keeping count of any it missed so the signal stays in step. */
@@ -24,7 +28,7 @@ class LineRenderer(
     /** Called on the drawing thread when a message or file runs out. */
     private val onProgramEnd: () -> Unit,
     private val onProblem: (String) -> Unit,
-) : Choreographer.FrameCallback {
+) {
     private val thread = HandlerThread("lines", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
     private lateinit var display: EGLDisplay
@@ -34,6 +38,7 @@ class LineRenderer(
     private val upload = ByteBuffer.allocateDirect(height)
     private val period = 1e9 / refresh
     private val clock = RefreshClock(refresh)
+    private val beat: Beat = if (Build.VERSION.SDK_INT >= 33) ToldBeat(period, ::draw) else GuessedBeat(period, ::draw)
     @Volatile private var refreshes = 0L
     @Volatile private var drawn = 0L
     @Volatile private var running = true
@@ -48,7 +53,7 @@ class LineRenderer(
 
     init {
         handler.post {
-            try { setUp(surface); Choreographer.getInstance().postFrameCallback(this) }
+            try { setUp(surface); beat.next() }
             catch (e: Exception) { running = false; onProblem("The screen couldn't start sending: ${e.message}") }
         }
     }
@@ -89,9 +94,10 @@ class LineRenderer(
         GLES30.glViewport(0, 0, width, height)
     }
 
-    override fun doFrame(time: Long) {
+    /** Draws the picture for the refresh at [time]. */
+    private fun draw(time: Long) {
         if (!running) return
-        Choreographer.getInstance().postFrameCallback(this)
+        beat.next()
         val steps = clock.add(time)
         if (steps < 1) return
         refreshes += steps
@@ -103,7 +109,7 @@ class LineRenderer(
         GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, 1, height, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, upload)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         // Aim each picture at its own refresh, so a late one doesn't push the rest back.
-        EGLExt.eglPresentationTimeANDROID(display, target, time + (2 * period).toLong())
+        EGLExt.eglPresentationTimeANDROID(display, target, askFor(time, period))
         EGL14.eglSwapBuffers(display, target)
         if (feed.finished) { feed.rewind(); onProgramEnd() }
     }
@@ -111,7 +117,7 @@ class LineRenderer(
     fun stop() {
         running = false
         handler.post {
-            Choreographer.getInstance().removeFrameCallback(this)
+            beat.stop()
             if (::display.isInitialized) {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (::target.isInitialized) EGL14.eglDestroySurface(display, target)
@@ -133,4 +139,26 @@ uniform int height;
 out vec4 color;
 void main() { color = vec4(vec3(texelFetch(levels, ivec2(0, height - 1 - int(gl_FragCoord.y)), 0).r), 1.0); }"""
     }
+}
+
+/** Calls back once per refresh with the time the next picture will be shown. */
+private interface Beat {
+    fun next()
+    fun stop()
+}
+
+/** Android 13 and later list the coming refreshes. */
+@RequiresApi(33)
+private class ToldBeat(private val period: Double, private val draw: (Long) -> Unit) : Beat, Choreographer.VsyncCallback {
+    private val slots = SlotPicker(period)
+    override fun next() = Choreographer.getInstance().postVsyncCallback(this)
+    override fun stop() = Choreographer.getInstance().removeVsyncCallback(this)
+    override fun onVsync(data: Choreographer.FrameData) = draw(slots.pick(data.frameTimeNanos, LongArray(data.frameTimelines.size) { data.frameTimelines[it].expectedPresentationTimeNanos }))
+}
+
+/** Before that, two refreshes from now is as good a guess as any. */
+private class GuessedBeat(private val period: Double, private val draw: (Long) -> Unit) : Beat, Choreographer.FrameCallback {
+    override fun next() = Choreographer.getInstance().postFrameCallback(this)
+    override fun stop() = Choreographer.getInstance().removeFrameCallback(this)
+    override fun doFrame(time: Long) = draw(time + (2 * period).toLong())
 }
