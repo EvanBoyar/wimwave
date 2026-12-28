@@ -32,7 +32,6 @@ import com.wimwave.Program
 import com.wimwave.R
 import com.wimwave.Rig
 import com.wimwave.dialText
-import com.wimwave.dsp.LayoutTest
 import com.wimwave.STEPS
 import com.wimwave.stepText
 import com.wimwave.widestDialText
@@ -81,18 +80,6 @@ private fun Rail(rig: Rig, state: OnAirState, onStop: () -> Unit, onBeacon: () -
                     if (rig.canSendOnBeacon) RailButton("Send ${short(rig.program)} here") { onSend(true) }
                     if (!rig.onBeaconSpot || !rig.canSendOnBeacon) { Spacer(Modifier.height(10.dp)); RailButton("Send at ${rig.dialText()}") { onSend(false) } }
                 }
-            }
-            Job.COMPARE -> {
-                Text("Beeps", style = Type.small, color = f.quiet)
-                LayoutTest.ORDER.forEachIndexed { i, l ->
-                    val on = state.trying == i
-                    Spacer(Modifier.height(12.dp))
-                    Text("${i + 1}", style = Type.heading, color = if (on) f.pointer else f.lettering)
-                    Text(l.title, style = Type.small, color = if (on) f.lettering else f.quiet, textAlign = TextAlign.Center)
-                }
-                Spacer(Modifier.height(18.dp))
-                Text("Listen near ${rig.testSpots.joinToString(" or ") { (it / 1000).roundToInt().toString() }} kHz", style = Type.small, color = f.quiet, textAlign = TextAlign.Center)
-                Spacer(Modifier.weight(1f))
             }
             Job.FIND_BEACON -> {
                 Text("Turn the radio's dial slowly", style = Type.item, color = f.lettering, textAlign = TextAlign.Center)

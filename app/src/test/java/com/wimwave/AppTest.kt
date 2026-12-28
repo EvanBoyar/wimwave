@@ -190,11 +190,6 @@ class AppTest {
         rule.onNodeWithContentDescription("Reset Full brightness").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(rig.fullBrightness.value)
     }
 
-    @Test fun rangeExperiment() {
-        tap("Get started"); tap("Open the dial"); rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Play the test").performScrollTo(); shot("light-l-range"); tap("Play the test"); assertNotNull(opened()); assertEquals(Job.COMPARE, rig.job)
-    }
-
     @Test fun stepKeysOnTheDial() {
         tap("Get started"); tap("Open the dial"); ui { rig.tune(1030e3) }; shot("light-c-1030")
         tap("0.1 kHz"); rule.onNodeWithContentDescription("Higher frequency").performClick(); rule.waitForIdle(); assertEquals("1030.1", rig.dialText()); shot("light-c-fine")
@@ -266,7 +261,6 @@ class RailTest {
     }
     @Test fun beacon() = rail("beacon", Job.BEACON) { _, s -> s.sending = false }
     @Test fun find() = rail("find", Job.FIND_BEACON)
-    @Test fun compare() = rail("compare", Job.COMPARE) { _, s -> s.trying = 1 }
     @Test fun measure() = rail("measure", Job.MEASURE) { _, s -> s.progress = 0.62f }
     @Test fun match() = rail("match", Job.MATCH) { _, s -> s.trying = 2736 }
 }

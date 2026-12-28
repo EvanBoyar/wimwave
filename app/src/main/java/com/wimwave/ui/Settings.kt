@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.wimwave.Job
 import com.wimwave.R
 import com.wimwave.Rig
 import com.wimwave.dialText
@@ -69,12 +68,6 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit) {
             HorizontalDivider(color = f.line)
             Item("Stop automatically", "Rests the screen if you forget", rig.autoStop.changed, rig.autoStop::reset)
             Keys(listOf(3, 10, 30), rig.autoStop.value, { "$it min" }) { rig.autoStop.value = it }
-
-            Group("Range experiment")
-            val (low, high) = rig.testSpots.map { (it / 1000).roundToInt() }
-            Text("Plays three stripe layouts in turn to find the one that carries furthest. Tune near $low kHz or $high kHz. One beep is the whole screen, two is halves and three is quarters. Move your radio away slowly, and stand it up and turn it as you go, since each layout may favor a different angle.",
-                style = Type.small, color = f.quiet)
-            QuietButton("Play the test", Modifier.offset(x = (-12).dp)) { rig.start(Job.COMPARE) }
 
             Spacer(Modifier.height(32.dp))
             QuietButton("Reset all settings", Modifier.offset(x = (-12).dp)) { confirm = true }

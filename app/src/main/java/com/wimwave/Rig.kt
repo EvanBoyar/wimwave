@@ -18,7 +18,6 @@ import com.wimwave.audio.Source
 import com.wimwave.dsp.Band
 import com.wimwave.dsp.Bands
 import com.wimwave.dsp.Data
-import com.wimwave.dsp.LayoutTest
 import com.wimwave.dsp.Mode
 import com.wimwave.dsp.Modulator
 import com.wimwave.dsp.Morse
@@ -51,7 +50,7 @@ enum class Program(val tab: Tab, val title: String, val about: String, val data:
 }
 
 /** What the full-screen transmitter is there to do. */
-enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH, COMPARE }
+enum class Job { SEND, BEACON, FIND_BEACON, MEASURE, MATCH }
 
 /** How a job ended, when the main screen needs to react. */
 sealed interface Outcome {
@@ -264,9 +263,6 @@ class Rig(private val app: Application) {
     val expectedRate get() = lines.default * refresh.default
     /** Slowest and fastest a panel this tall could plausibly draw. */
     val rateLimits: ClosedFloatingPointRange<Double> get() = panel.physicalHeight.let { it * refresh.default..it * refresh.default * 1.4 }
-
-    /** Where the layout test can be heard. */
-    val testSpots: List<Double> get() = LayoutTest(lines.value, panel.physicalHeight, refresh.value).spots
 
     fun saveMeasurement(newLines: Int, newRefresh: Double) = setRate(newLines, newRefresh, "measured")
 

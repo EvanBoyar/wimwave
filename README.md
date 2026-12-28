@@ -55,11 +55,8 @@ The message has to state a power, and the lowest it allows is 1 mW. The screen p
 ## Range
 
 A radio wave at 1 MHz is 300 m long, so a phone is far too small to launch one. Everything within about 50 m is the near
-field, which falls off as the cube of distance: twice as far takes 18 dB more signal. Two things help.
-
-- **Modes that need less signal.** WSPR can be read tens of dB below the point where sound disappears.
-- **Stripe layout (experiment).** In theory, driving the two halves of the screen in opposition makes a loop that reaches
-  further than the whole screen together. Settings has a listening test that compares them.
+field, which falls off as the cube of distance: twice as far takes 18 dB more signal. What helps is a mode that needs less
+of it. WSPR can be read tens of dB below the point where sound disappears.
 
 ## Layout
 

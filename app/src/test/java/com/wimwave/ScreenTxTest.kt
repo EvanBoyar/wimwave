@@ -231,17 +231,4 @@ class ScreenTxTest {
         for (b in Bands.all) if (b.fm != null) assertNotNull(b.name, Bands.best(b, Mode.FM, 294e3))
         assertFalse(Bands.all.first { it.name == "10 m" }.fits(28500e3, Mode.FM))
     }
-
-    /** The listening test counts out which layout is playing, and is equally strong at both of its listening places. */
-    @Test fun layoutTestTakesTurns() {
-        val t = LayoutTest(2450, 2424, 120.0); val b = ByteArray(2424); val turn = 420; val v = FloatArray(turn * 3 * 2450)
-        repeat(3 * turn) { k -> t.render(b) { 0f }; assertEquals(LayoutTest.ORDER[k / turn], t.layout); for (y in 0 until 2424) v[k * 2450 + y] = (b[y].toInt() and 255) / 255f }
-        assertEquals(listOf(940e3, 1118e3), t.spots)
-        val heard = t.spots.map { f -> val (re, im) = air(v, f, 4500.0); DoubleArray(re.size) { hypot(re[it], im[it]) } }
-        val per = 49000 / 100       // samples in 10 ms
-        fun swing(e: DoubleArray, ms: Int): Double { val i = ms / 10 * per; val part = e.copyOfRange(i, i + 5 * per); return (part.max() - part.min()) / part.average() }
-        for (e in heard) for (which in 0..2) { val start = which * 3500
-            for (i in 0..2) assertEquals(i <= which, swing(e, start + 50 + 300 * i) > 1); assertTrue(swing(e, start + 1000) < 1); assertTrue(swing(e, start + 2000) > 1); assertTrue(swing(e, start + 3300) < 1) }
-        val (a, c) = heard.map { e -> e.copyOfRange(200 * per, 280 * per).average() }; println("LAYOUT TEST levels %.1f dB apart".format(20 * log10(a / c))); assertEquals(0.0, 20 * log10(a / c), 3.0)
-    }
 }

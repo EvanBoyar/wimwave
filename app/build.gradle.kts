@@ -5,7 +5,7 @@ plugins {
 }
 
 // The release workflow passes the tag's version. 1.2.3 becomes version code 10203, so later versions always install over earlier ones.
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.11")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.12")
 val appVersionCode = Regex("""(\d+)\.(\d{1,2})(?:\.(\d{1,2}))?(?:-[0-9A-Za-z.-]+)?""").matchEntire(appVersion)?.let { m ->
     val (major, minor, patch) = m.destructured
     major.toInt() * 10000 + minor.toInt() * 100 + (patch.toIntOrNull() ?: 0)

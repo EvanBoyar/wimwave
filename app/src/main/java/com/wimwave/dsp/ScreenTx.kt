@@ -22,22 +22,10 @@ object ScreenTiming {
         generateSequence(1) { it + 2 }.map { it * lineRate / 2 }.takeWhile { it <= maxHz }.toList()
 }
 
-/** Ways to share the lines out across the width of the screen. The order is the one the drawing code uses. */
-enum class Layout(val title: String) {
-    /** Every column together. */
-    WHOLE("Whole screen"),
-    /** The right half opposite to the left, so current has to cross between them and make a loop. */
-    HALVES("Halves"),
-    /** Four strips, each opposite to its neighbours: smaller loops that partly cancel. */
-    QUARTERS("Quarters"),
-}
-
 /** Something that fills one frame of line levels at a time. */
 interface FrameSource {
     /** Rate at which [render] wants input samples. */
     val baseRate: Int
-    /** Which columns carry the lines as they are, which carry them bright for dark, and which sit still. */
-    val layout: Layout get() = Layout.WHOLE
     fun render(out: ByteArray, next: () -> Float)
 }
 
@@ -92,46 +80,6 @@ class BeaconAndSend(private val beacon: FrameSource, private val send: FrameSour
     override val baseRate = send.baseRate
     @Volatile var sending = sending
     override fun render(out: ByteArray, next: () -> Float) = (if (sending) send else beacon).render(out, next)
-}
-
-/**
- * Compares layouts by ear, to find the one that carries furthest. Beeps count out which is playing and a steady tone
- * follows.
- *
- * It stays away from the beacon's own spots, halfway between multiples of the line rate. Turning columns bright for dark
- * makes no difference there on a Pixel 11, though it silences the signal elsewhere, so layouts can't be compared there.
- */
-class LayoutTest(private val lines: Int, private val height: Int, private val refresh: Double) : FrameSource {
-    override val baseRate = (lines * refresh).roundToInt()
-    private val turn = (refresh * TURN_MS / 1000).roundToInt()
-    private var frame = 0
-    /** Which of [ORDER] is playing. */
-    @Volatile var playing = 0; private set
-    override val layout get() = ORDER[playing]
-    /** Where to listen: just above one multiple of the line rate, and the same distance below the next. */
-    val spots = baseRate.toDouble().let { listOf(ABOVE, 4 * it - (ABOVE - 3 * it)) }
-    private val carrier = Nco(ABOVE - 3 * baseRate, baseRate)
-    private val key = KeyShaper(baseRate)
-    private val tone = Nco(700.0, baseRate)
-
-    override fun render(out: ByteArray, next: () -> Float) {
-        val at = frame % turn
-        playing = frame++ / turn % ORDER.size
-        for (y in 0 until lines) {
-            tone.next()
-            carrier.next()
-            val ms = ((at + y / lines.toDouble()) * 1000 / refresh).toInt()
-            val beep = key.next(ms % 300 < 150 && ms / 300 <= playing || ms in 1100 until 3100)
-            val v = carrier.c * Modulator.BEACON * (1 + Modulator.AM_DEPTH * beep * tone.c)
-            if (y < height) out[y] = (127.5 + 127.5 * v).roundToInt().coerceIn(0, 255).toByte()
-        }
-    }
-
-    companion object {
-        const val TURN_MS = 3500
-        const val ABOVE = 940e3
-        val ORDER = Layout.entries
-    }
 }
 
 /** Produces one frame of line levels at a time. With no modulator, it draws the beacon. */
