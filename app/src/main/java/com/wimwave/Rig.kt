@@ -12,6 +12,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.wimwave.audio.Clip
 import com.wimwave.audio.ClipLoader
 import com.wimwave.audio.PictureLoader
 import com.wimwave.audio.Source
@@ -92,7 +93,6 @@ class Rig(private val app: Application) {
     val callsign = Setting("callsign", "", { it })
     val grid = Setting("grid", "", { it })
     // Transmitting
-    val autoStop = Setting("autoStop", 3, { it.toIntOrNull() })
     /** Turn the screen all the way up while the stripes are showing. */
     val fullBrightness = Setting("fullBrightness", true, { it.toBooleanStrictOrNull() })
     val beaconFirst = Setting("beaconFirst", false, { it.toBooleanStrictOrNull() })
@@ -310,7 +310,7 @@ class Rig(private val app: Application) {
     fun resetDial() { places.clear(); band.reset(); mode.reset(); dial.reset(); settle(fresh = false) }
 
     fun resetAll() {
-        listOf(micGain, wpm, message, repeat, autoStop, beaconFirst, fullBrightness, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
+        listOf(micGain, wpm, message, repeat, beaconFirst, fullBrightness, chosen, step, text, wholePicture, callsign, grid).forEach { it.reset() }
         last.values.forEach { it.reset() }
         resetRate(); resetDial()
     }
@@ -321,7 +321,8 @@ class Rig(private val app: Application) {
     var clipLoading by mutableStateOf(false); private set
     var clipProblem by mutableStateOf<String?>(null); private set
     private var clipUri: Uri? = null
-    private var clip: FloatArray? = null
+    private var clip: Clip? = null
+    private val clips = java.io.File(app.cacheDir, "clips").apply { deleteRecursively() }
     private var clipRate = 0
     private val clipRateNeeded get() = lineRate.roundToInt().let { it / baseFactor(it) }
     val clipReady get() = clip != null && !clipLoading
@@ -331,7 +332,12 @@ class Rig(private val app: Application) {
         clipProblem = null
         val rate = clipRateNeeded
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { ClipLoader.load(app, uri, rate) } }
+            val r = withContext(Dispatchers.IO) {
+                clips.mkdirs()
+                val file = java.io.File.createTempFile("clip", ".pcm", clips)
+                // Once it is open the file needn't keep its name, so nothing is left behind whatever happens next.
+                runCatching { ClipLoader.load(app, uri, rate, file) }.also { file.delete() }
+            }
             clipLoading = false
             r.onSuccess { clip = it; clipRate = rate; clipUri = uri; clipName = name; then() }
                 .onFailure { clipProblem = "That file couldn't be read. Try an MP3, M4A or WAV." }
@@ -408,7 +414,7 @@ class Rig(private val app: Application) {
     fun source(): Source? = when (program) {
         Program.TONE -> Source.TwoTone
         Program.MIC -> Source.Mic
-        Program.FILE -> clip?.let { Source.Clip(it) }
+        Program.FILE -> clip?.let { Source.Recording(it) }
         Program.MESSAGE -> Source.Text(message.value, wpm.value, repeat.value)
         Program.KEY -> Source.HandKey
         Program.TEXT -> Source.Tones(Rtty.tones(text.value), repeat.value)

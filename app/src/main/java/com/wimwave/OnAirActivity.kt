@@ -116,12 +116,6 @@ class OnAirActivity : ComponentActivity(), SurfaceHolder.Callback {
         setContentView(root)
         showControls(5000)
 
-        val minutes = if (state.job == Job.SEND || state.job == Job.BEACON) rig.autoStop.value.let { if (rig.program == Program.WSPR) maxOf(it, 10) else it } else 5
-        lifecycleScope.launch {
-            delay(minutes * 60_000L)
-            rig.outcome = Outcome.Note("Stopped after $minutes minutes. You can change that in Settings.")
-            finish()
-        }
         if (!state.guided) lifecycleScope.launch {
             while (true) {
                 val w = feed?.tones?.takeIf { state.sending }

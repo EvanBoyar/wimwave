@@ -6,13 +6,15 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import java.io.File
 import java.nio.ByteOrder
 
-/** Decodes an audio file to mono float at the requested rate, up to [maxSeconds]. */
+/** Decodes a whole audio file to mono at the requested rate, keeping the result in [file]. */
 object ClipLoader {
-    fun load(ctx: Context, uri: Uri, rate: Int, maxSeconds: Int = 180): FloatArray {
+    fun load(ctx: Context, uri: Uri, rate: Int, file: File): Clip {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
+        val out = ClipWriter(file)
         try {
             ex.setDataSource(ctx, uri, null)
             val track = (0 until ex.trackCount).firstOrNull {
@@ -27,20 +29,18 @@ object ClipLoader {
             codec.configure(fmt, null, null, 0)
             codec.start()
 
-            val out = FloatArray(rate * maxSeconds)
-            var n = 0
             var pos = 0.0        // position of the next output sample, in source samples since prev
             var prev = 0f
             fun push(s: Float) {
                 val step = srcRate.toDouble() / rate
-                while (pos < 1.0 && n < out.size) { out[n++] = prev + (s - prev) * pos.toFloat(); pos += step }
+                while (pos < 1.0) { out.add(prev + (s - prev) * pos.toFloat()); pos += step }
                 pos -= 1.0
                 prev = s
             }
 
             val info = MediaCodec.BufferInfo()
             var inputDone = false
-            while (n < out.size) {
+            while (true) {
                 if (!inputDone) {
                     val i = codec.dequeueInputBuffer(5000)
                     if (i >= 0) {
@@ -70,9 +70,10 @@ object ClipLoader {
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }
             }
-            check(n > rate / 10) { "That file has no usable audio" }
-            return out.copyOf(n)
+            check(out.size > rate / 10) { "That file has no usable audio" }
+            return out.finish()
         } finally {
+            out.close()
             runCatching { codec?.stop() }
             codec?.release()
             ex.release()

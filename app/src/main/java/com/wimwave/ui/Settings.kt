@@ -66,9 +66,6 @@ fun Settings(rig: Rig, onBack: () -> Unit, onMeasure: () -> Unit, onSharpen: () 
             Item("Full brightness", "Turns the screen up while sending", rig.fullBrightness.changed, rig.fullBrightness::reset) { Toggle(rig.fullBrightness) }
             HorizontalDivider(color = f.line)
             Item("Repeat messages", "Keeps sending text or Morse until you stop it", rig.repeat.changed, rig.repeat::reset) { Toggle(rig.repeat) }
-            HorizontalDivider(color = f.line)
-            Item("Stop automatically", "Rests the screen if you forget", rig.autoStop.changed, rig.autoStop::reset)
-            Keys(listOf(3, 10, 30), rig.autoStop.value, { "$it min" }) { rig.autoStop.value = it }
 
             Spacer(Modifier.height(32.dp))
             QuietButton("Reset all settings", Modifier.offset(x = (-12).dp)) { confirm = true }

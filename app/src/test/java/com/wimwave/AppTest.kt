@@ -197,15 +197,15 @@ class AppTest {
     }
 
     @Test fun eachSettingResetsAlone() {
-        ui { rig.saveMeasurement(2468, 120.0); rig.wpm.value = 30; rig.micGain.value = 3; rig.autoStop.value = 30; rig.repeat.value = true; rig.message.value = "HI" }
+        ui { rig.saveMeasurement(2468, 120.0); rig.wpm.value = 30; rig.micGain.value = 3; rig.repeat.value = true; rig.message.value = "HI" }
         tap("Get started"); tap("Open the dial")
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.onNodeWithContentDescription("Reset Morse speed").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(18, rig.wpm.value); assertEquals(3, rig.micGain.value)
         rule.onNodeWithContentDescription("Reset Morse speed").assertDoesNotExist()
-        for (n in listOf("Microphone boost", "Morse message", "Repeat messages", "Stop automatically")) rule.onNodeWithContentDescription("Reset $n").performScrollTo().performClick()
+        for (n in listOf("Microphone boost", "Morse message", "Repeat messages")) rule.onNodeWithContentDescription("Reset $n").performScrollTo().performClick()
         rule.waitForIdle()
-        assertTrue(listOf(rig.micGain, rig.message, rig.repeat, rig.autoStop).none { it.changed }); assertEquals(2468, rig.lines.value)
+        assertTrue(listOf(rig.micGain, rig.message, rig.repeat).none { it.changed }); assertEquals(2468, rig.lines.value)
         rule.onNodeWithContentDescription("Reset Line rate").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(2472 * 119.85, rig.lineRate, 0.01); assertEquals("Expected for the Pixel 11", rig.rateNote)
         ui { assertNull(rig.enterRate(296000.0)) }; assertEquals(296000.0, rig.lineRate, 0.01); assertEquals("Entered by you", rig.rateNote)
@@ -233,6 +233,26 @@ class AppTest {
         fun lands(p: com.wimwave.dsp.Plan, real: Double) = p.n * real + p.side * p.offsetHz * real / rig.lineRate
         assertEquals(137e3, lands(rig.planFor(119.88), 2472 * 119.88), 0.01)
         ui { rig.pickMode(Mode.AM) }; assertSame(rig.plan, rig.planFor(119.88))
+    }
+
+    /** A long recording plays to its last sample, and starts over when asked. */
+    @Test fun longSongsPlayToTheEnd() {
+        val rate = 49378; val length = rate * 600 + 123
+        val file = java.io.File.createTempFile("clip", ".pcm")
+        fun at(i: Int) = ((i * 7919L) % 60000 - 30000) / 32768f
+        val clip = com.wimwave.audio.ClipWriter(file).use { w -> for (i in 0 until length) w.add(at(i)); w.finish() }.also { file.delete() }
+        assertEquals(length, clip.size)
+        val feed = com.wimwave.audio.SampleFeed(com.wimwave.audio.Source.Recording(clip), rate)
+        for (i in 0 until length) { if (i % 9973 == 0) assertFalse(feed.finished); if (kotlin.math.abs(feed.next() - at(i)) > 1e-4) fail("sample $i") }
+        assertTrue(feed.finished); assertEquals(0f, feed.next(), 0f); feed.rewind(); assertFalse(feed.finished); assertEquals(at(0), feed.next(), 1e-4f)
+    }
+
+    /** Nothing ends a transmission but its own end or the Stop button. */
+    @Test fun nothingStopsByItself() {
+        ui { rig.start(Job.SEND) }
+        val c = org.robolectric.Robolectric.buildActivity(OnAirActivity::class.java).create().start().resume()
+        repeat(4) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(20)) }
+        assertFalse(c.get().isFinishing); assertNull(rig.outcome); c.get().finish()
     }
 
     /** Every picture has to land on its own refresh, although the times are out by 50 microseconds or so. */

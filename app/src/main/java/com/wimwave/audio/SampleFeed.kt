@@ -33,13 +33,13 @@ class SampleFeed(private val src: Source?, private val rate: Int, private val cl
     /** The message or picture under way. Made when the first sample is wanted, since that is when WSPR's wait begins. */
     @Volatile var tones: TonePlayer? = null; private set
 
-    val finished: Boolean get() = morse?.finished == true || tones?.finished == true || (src is Source.Clip && pos >= src.samples.size)
+    val finished: Boolean get() = morse?.finished == true || tones?.finished == true || (src is Source.Recording && pos >= src.clip.size)
 
     fun next(): Float = when (src) {
         null -> 0f
         Source.Mic -> mic()
         Source.TwoTone -> { t = (t + 1) % rate; (0.15 * (sin(2 * PI * 700 * t / rate) + sin(2 * PI * 1900 * t / rate))).toFloat() }
-        is Source.Clip -> if (pos < src.samples.size) src.samples[pos++] else 0f
+        is Source.Recording -> if (pos < src.clip.size) src.clip[pos++] else 0f
         is Source.Text -> shaper.next(morse!!.next())
         Source.HandKey -> shaper.next(keyDown)
         is Source.Whisper -> (tones ?: WsprPlayer(src.tones, rate, Wspr.waitMs(clock()) / 1000.0).also { tones = it }).next()
